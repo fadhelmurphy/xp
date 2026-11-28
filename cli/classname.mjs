@@ -152,7 +152,8 @@ export function classNamePlugin(table, { runtimeDir, native }) {
       b.onResolve({ filter: /jsx-runtime(\.ts)?$/ }, (args) => {
         if (args.namespace === "xp-classname") return undefined; // modul ini sendiri: pakai jsx-runtime asli
         if (!/^@xp\/runtime\/jsx-runtime$/.test(args.path) && !args.path.startsWith(path.join(runtimeDir, "jsx-runtime"))) return undefined;
-        if (args.importer.startsWith(runtimeDir)) return undefined; // file runtime sendiri
+        // file runtime sendiri (UI kit @xp/runtime/ui tetap diproses: memakai className)
+        if (args.importer.startsWith(runtimeDir) && !args.importer.startsWith(path.join(runtimeDir, "ui") + path.sep)) return undefined;
         return { path: "jsx", namespace: "xp-classname" };
       });
       b.onLoad({ filter: /.*/, namespace: "xp-classname" }, () => ({

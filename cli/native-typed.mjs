@@ -20,7 +20,7 @@ const RUNTIME = path.resolve(here, "..", "runtime");
 
 export class TypedCompileError extends Error {}
 
-export const PRIMITIVES = new Set(["View", "Text", "Image", "Pressable", "ScrollView", "TextInput", "Modal", "NativeView"]);
+export const PRIMITIVES = new Set(["View", "Text", "Image", "Pressable", "ScrollView", "TextInput", "Modal", "NativeView", "Switch", "Slider", "ActivityIndicator", "Picker"]);
 export const HOOKS = new Set(["useState", "useEffect", "useMemo", "useCallback", "useRef", "environment"]);
 export const TIMERS = new Set(["setTimeout", "setInterval", "clearTimeout", "clearInterval"]);
 
@@ -104,7 +104,8 @@ const kotlin = {
       case "regex": return "Any";
       case "opt": {
         const inner = this.type(t.t);
-        return inner.endsWith("?") ? inner : `${inner}?`;
+        if (inner.endsWith("?")) return inner;
+        return t.t.k === "fn" ? `(${inner})?` : `${inner}?`;
       }
       case "list": return `List<${this.type(t.t)}>`;
       case "map": return `Map<String, ${this.type(t.t)}>`;
@@ -175,12 +176,15 @@ export class Compiler {
     return `${prefix}${++this.counter}`;
   }
 
+  /** File runtime (primitive, hooks). UI kit @xp/runtime/ui bukan: isinya komponen biasa. */
   isRuntimeFile(sf) {
-    return path.resolve(sf.fileName).startsWith(RUNTIME + path.sep);
+    const f = path.resolve(sf.fileName);
+    return f.startsWith(RUNTIME + path.sep) && !f.startsWith(path.join(RUNTIME, "ui") + path.sep);
   }
 
   symbolOf(node) {
-    let s = this.checker.getSymbolAtLocation(node);
+    // `{ gap }`: simbol variabelnya, bukan simbol properti object.
+    let s = node.parent && ts.isShorthandPropertyAssignment(node.parent) && node.parent.name === node ? this.checker.getShorthandAssignmentValueSymbol(node.parent) : this.checker.getSymbolAtLocation(node);
     if (s && s.flags & ts.SymbolFlags.Alias) s = this.checker.getAliasedSymbol(s);
     return s;
   }
@@ -224,6 +228,8 @@ export class Compiler {
     if (f & ts.TypeFlags.EnumLiteral || f & ts.TypeFlags.Enum) {
       return type.isUnion?.() ? this.mapType(type.types[0], node) : (f & ts.TypeFlags.NumberLike ? T.num : T.str);
     }
+    // children komponen (Child dari @xp/runtime): satu elemen, isinya boleh array/teks.
+    if (type.aliasSymbol?.name === "Child" && type.aliasSymbol.declarations?.some((d) => this.isRuntimeFile(d.getSourceFile()))) return T.el;
     if (type.isUnion()) {
       const parts = type.types.filter((t) => !(t.flags & (ts.TypeFlags.Undefined | ts.TypeFlags.Null | ts.TypeFlags.Void)));
       const nullable = parts.length !== type.types.length;
@@ -232,7 +238,8 @@ export class Compiler {
       const mapped = parts.map((p) => this.mapType(p, node));
       const first = mapped[0];
       if (mapped.every((m) => same(m, first))) return nullable ? opt(first) : first;
-      if (mapped.some((m) => m.k === "el") && mapped.every((m) => m.k === "el" || m.k === "void" || m.k === "bool" || m.k === "str" || m.k === "num")) return T.el;
+      // children yang dipersempit TypeScript (`footer ? ... : null`): tetap satu elemen.
+      if (mapped.some((m) => m.k === "el") && mapped.every((m) => m.k === "el" || m.k === "void" || m.k === "bool" || m.k === "str" || m.k === "num" || (m.k === "list" && m.t.k === "el"))) return T.el;
       if (mapped.some((m) => m.k === "any")) return T.any;
       this.fail(node, `tipe '${c.typeToString(type)}' bukan satu tipe yang pasti`);
       return T.any;
@@ -249,8 +256,10 @@ export class Compiler {
     const sym = type.aliasSymbol ?? type.getSymbol();
     const name = sym?.name;
     if (sym?.declarations?.some((d) => this.isRuntimeFile(d.getSourceFile()))) {
-      if (name === "VNode" || name === "Element") return T.el;
+      if (name === "VNode" || name === "Element" || name === "Child") return T.el;
       if (name === "Environment") return T.env;
+      // Data biasa dari runtime (opsi Picker): class seperti type alias milik komponen.
+      if (name === "PickerOption") return { k: "obj", cls: this.classFor(type, node) };
       // Style, Entering, dan props primitive lain: dikirim ke renderer sebagai map.
       return { k: "map", t: T.any };
     }
@@ -279,7 +288,8 @@ export class Compiler {
     const c = this.checker;
     const props = type.getProperties();
     const alias = type.aliasSymbol?.name ?? (type.getSymbol()?.name !== "__type" && type.getSymbol()?.name !== "__object" ? type.getSymbol()?.name : null);
-    const key = alias ? `alias:${alias}:${props.map((p) => p.name).join(",")}` : `shape:${props.map((p) => `${p.name}:${c.typeToString(c.getTypeOfSymbolAtLocation(p, node))}`).join(";")}`;
+    // Kunci = bentuknya (TypeScript struktural): alias dan object literal yang sama bentuknya satu class.
+    const key = `shape:${props.map((p) => `${p.name}${p.flags & ts.SymbolFlags.Optional ? "?" : ""}:${c.typeToString(c.getTypeOfSymbolAtLocation(p, node))}`).join(";")}`;
     if (this.classes.has(key)) return this.classes.get(key);
     const cls = { name: alias ? this.t.ident(alias) : `Obj${this.classes.size + 1}`, fields: [], key };
     if ([...this.classes.values()].some((x) => x.name === cls.name)) cls.name = `${cls.name}${this.classes.size + 1}`;
@@ -308,8 +318,9 @@ export class Compiler {
         const spec = st.moduleSpecifier.text;
         // import "./styles/tw.css": hanya untuk build (tabel className), tidak ada kode
         if (!st.importClause && /\.(css|scss|sass|less)$/.test(spec)) continue;
-        if (spec === "@xp/runtime" || spec.startsWith("@xp/runtime/")) continue;
-        if (!spec.startsWith(".")) {
+        const kit = spec === "@xp/runtime/ui" || spec.startsWith("@xp/runtime/ui/");
+        if (!kit && (spec === "@xp/runtime" || spec.startsWith("@xp/runtime/"))) continue;
+        if (!kit && !spec.startsWith(".")) {
           this.fail(st, `import '${spec}' (library npm) belum didukung di mode typed`);
           continue;
         }
@@ -439,12 +450,14 @@ export class Compiler {
         if (p.dotDotDotToken) this.fail(p, "parameter rest belum didukung di mode typed");
         let pt = this.typeOfNode(p.name);
         if (p.questionToken || p.initializer) pt = p.initializer ? pt : opt(pt);
+        // Parameter opsional / bernilai default boleh tidak diisi pemanggil, seperti di JS.
+        const def = p.questionToken || p.initializer ? " = null" : "";
         if (ts.isIdentifier(p.name) && !p.initializer) {
           const n = this.nameFor(this.symbolOf(p.name), p.name.text);
-          params.push(`${n}: ${this.t.type(pt)}`);
+          params.push(`${n}: ${this.t.type(pt)}${def}`);
         } else {
           const raw = `a${i}`;
-          params.push(`${raw}: ${this.t.type(p.initializer ? opt(pt) : pt)}`);
+          params.push(`${raw}: ${this.t.type(p.initializer ? opt(pt) : pt)}${def}`);
           this.bindParam(p, raw, pt, body, ind + "    ", ctx);
         }
       });
@@ -1006,7 +1019,7 @@ export class Compiler {
       else if (ts.isMethodDeclaration(p)) values.set(key, this.lambda(p, ctx, null, field.t).code);
       else return this.fail(p, "properti object ini belum didukung");
     }
-    const args = t.cls.fields.map((f) => (values.has(f.name) ? values.get(f.name) : isOpt(f.t) ? "null" : this.fail(e, `properti '${f.name}' wajib diisi`).code));
+    const args = t.cls.fields.map((f) => (values.has(f.name) ? values.get(f.name) : isOpt(f.t) || f.t.k === "el" ? "null" : this.fail(e, `properti '${f.name}' wajib diisi`).code));
     return { code: `${t.cls.name}(${args.join(", ")})`, type: t };
   }
 
@@ -1038,6 +1051,12 @@ export class Compiler {
       pending.push(`${kotlinString(key)} to ${this.hostValue(v)}`);
     }
     flush();
+    // Map bertipe (mis. Record<string, string>): map Kotlin biasa, bukan map untuk renderer.
+    if (t.t.k !== "any" && parts.length <= 1 && !e.properties.some((p) => ts.isSpreadAssignment(p))) {
+      const vt = this.t.type(t.t);
+      const pairs = parts.length ? parts[0].slice("xpMap(".length, -1) : "";
+      return { code: `mapOf<String, ${vt}>(${pairs})`, type: t };
+    }
     if (!parts.length) return { code: "emptyMap<String, Any?>()", type: t };
     const code = parts.length === 1 ? parts[0] : `xpMerge(${parts.join(", ")})`;
     if (constant && ctx.scope !== "module") return { code: this.hoist(code), type: t };
@@ -1315,6 +1334,14 @@ export class Compiler {
       if (name === "toString") return wrapOpt({ code: a[0] ? `XPStd.toString(${recv.code}, ${this.expr(a[0], T.num, ctx).code})` : `XPStd.str(${recv.code})`, type: T.str });
     }
     if (b.k === "list") return wrapOpt(this.listMethod(recv, b, q, name, e, want, ctx));
+    // Field berisi fungsi di object bertipe: `toast.show("...")`.
+    const field = b.k === "obj" ? b.cls.fields.find((f) => f.name === name) : null;
+    if (field && base(field.t).k === "fn") {
+      const ft = base(field.t);
+      const args = this.args(e, ctx, ft.params);
+      const call = isOpt(field.t) ? "?.invoke" : "";
+      return wrapOpt({ code: `${recv.code}${q}${field.id}${call}(${args.join(", ")})`, type: isOpt(field.t) ? opt(ft.ret) : ft.ret });
+    }
     if (b.k === "regex" && name === "test") return { code: `XPStd.test(${recv.code}, ${this.expr(a[0], T.str, ctx).code})`, type: T.bool };
     if (b.k === "fn" && name === "call") return this.fail(e, ".call belum didukung di mode typed");
     return this.fail(e, `method '${name}' pada ${b.k} belum didukung di mode typed`);
@@ -1621,7 +1648,7 @@ export class Compiler {
     const parts = [kotlinString(name)];
     if (className) parts.push(`props = XPClassName.props(CLS, h, xpProps(${props.join(", ")}), ${className})`);
     else if (props.length) parts.push(`props = xpProps(${props.join(", ")})`);
-    if (handlers.length) parts.push(`handlers = mapOf(${handlers.join(", ")})`);
+    if (handlers.length) parts.push(`handlers = xpHandlers(${handlers.join(", ")})`);
     if (key) parts.push(`key = ${key}`);
     if (kids) parts.push(`children = ${kids}`);
     return { code: `el(${parts.join(", ")})`, type: T.el };
@@ -1655,7 +1682,8 @@ export class Compiler {
     if (ft.k === "setter") return `{ a: List<Any?> -> ${f.code}(${cast(ft.t, 0)}) }`;
     if (ft.k !== "fn") return this.fail(valueNode, "handler harus fungsi").code;
     const args = ft.params.map((t, i) => cast(t, i));
-    if (isOpt(f.type)) return `{ a: List<Any?> -> ${f.code}?.invoke(${args.join(", ")}) }`;
+    // Fungsi opsional yang kosong: handler tidak dipasang (sama dengan prop undefined di JS).
+    if (isOpt(f.type)) return `${f.code}?.let { xpF -> { a: List<Any?> -> xpF(${args.join(", ")}) } }`;
     return `{ a: List<Any?> -> ${f.code}(${args.join(", ")}) }`;
   }
 
@@ -1691,7 +1719,7 @@ export class Compiler {
     }
     let propsCode = "Unit";
     if (info.cls) {
-      const args = info.cls.fields.map((f) => (values.has(f.name) ? values.get(f.name) : isOpt(f.t) ? "null" : this.fail(opening, `prop '${f.name}' wajib diisi`).code));
+      const args = info.cls.fields.map((f) => (values.has(f.name) ? values.get(f.name) : isOpt(f.t) || f.t.k === "el" ? "null" : this.fail(opening, `prop '${f.name}' wajib diisi`).code));
       propsCode = `${info.cls.name}(${args.join(", ")})`;
     }
     const p = this.tmp("p");

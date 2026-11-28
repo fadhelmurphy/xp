@@ -17,7 +17,7 @@ import { COMPONENTS, runJs, SCRIPTS, type Script } from "./native/scenarios";
 const ROOT = path.resolve(import.meta.dirname, "..");
 const SDK = path.join(ROOT, "adapters/android/xp-android/src/main/kotlin/dev/xp/android");
 const RUNTIME = path.join(ROOT, "runtime");
-const COMPOSE = ["promo-modal", "promo-slider", "jadwal-kelas", "promo-chip", "promo-card"];
+const COMPOSE = ["promo-modal", "promo-slider", "jadwal-kelas", "promo-chip", "promo-card", "ui-gallery"];
 
 function findKotlinc(): string | null {
   if (process.env.KOTLINC && existsSync(process.env.KOTLINC)) return process.env.KOTLINC;

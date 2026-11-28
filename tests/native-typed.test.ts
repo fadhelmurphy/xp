@@ -14,7 +14,7 @@ const ROOT = path.resolve(import.meta.dirname, "..");
 const SDK = path.join(ROOT, "adapters/android/xp-android/src/main/kotlin/dev/xp/android");
 // Komponen yang (harus) bisa dikompilasi ke mode typed. kitchen-sink sengaja memakai fitur di luar
 // mode typed, jadi tetap mode dinamis.
-const TYPED = ["promo-modal", "promo-slider", "jadwal-kelas", "promo-chip", "promo-card"];
+const TYPED = ["promo-modal", "promo-slider", "jadwal-kelas", "promo-chip", "promo-card", "ui-gallery"];
 
 function findKotlinc(): string | null {
   if (process.env.KOTLINC && existsSync(process.env.KOTLINC)) return process.env.KOTLINC;

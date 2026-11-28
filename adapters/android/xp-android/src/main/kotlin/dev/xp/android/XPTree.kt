@@ -64,7 +64,7 @@ class XPTree {
     companion object {
         const val PROTOCOL = 1
         const val ROOT = 0
-        val PRIMITIVES = setOf("View", "Text", "Image", "Pressable", "ScrollView", "TextInput", "Modal", "NativeView", "#text")
+        val PRIMITIVES = setOf("View", "Text", "Image", "Pressable", "ScrollView", "TextInput", "Modal", "NativeView", "Switch", "Slider", "ActivityIndicator", "Picker", "#text")
     }
 
     private val nodes = HashMap<Int, XPNode>().apply { put(ROOT, XPNode(ROOT, "#root")) }

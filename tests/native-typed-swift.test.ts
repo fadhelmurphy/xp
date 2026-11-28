@@ -14,7 +14,7 @@ import { COMPONENTS, runJs, SCRIPTS, type Script } from "./native/scenarios";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const KIT = path.join(ROOT, "adapters/ios/Sources/XPKit");
-const TYPED = ["promo-modal", "promo-slider", "jadwal-kelas", "promo-chip", "promo-card"];
+const TYPED = ["promo-modal", "promo-slider", "jadwal-kelas", "promo-chip", "promo-card", "ui-gallery"];
 
 function findSwiftc(): string | null {
   if (process.env.SWIFTC && existsSync(process.env.SWIFTC)) return process.env.SWIFTC;

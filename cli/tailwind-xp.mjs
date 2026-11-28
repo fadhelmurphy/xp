@@ -311,7 +311,8 @@ export function toColor(value) {
     const alpha = m[4] === undefined ? 1 : m[4].endsWith("%") ? parseFloat(m[4]) / 100 : parseFloat(m[4]);
     return `#${[m[1], m[2], m[3]].map((x) => hex2(x / 255)).join("")}${alpha < 1 ? hex2(alpha) : ""}`;
   }
-  m = v.match(/^oklch\(\s*([\d.]+)(%?)\s+([\d.]+)\s+([\d.]+)(?:deg)?(?:\s*\/\s*([\d.]+)(%?))?\s*\)$/);
+  // "none" (mis. hue warna abu-abu di palet neutral Tailwind 4) berarti 0.
+  m = v.replace(/\bnone\b/g, "0").match(/^oklch\(\s*([\d.]+)(%?)\s+([\d.]+)\s+([\d.]+)(?:deg)?(?:\s*\/\s*([\d.]+)(%?))?\s*\)$/);
   if (m) {
     const l = m[2] ? parseFloat(m[1]) / 100 : parseFloat(m[1]);
     const rgb = oklchToRgb(l, parseFloat(m[3]), parseFloat(m[4]));
@@ -773,6 +774,8 @@ async function componentGraph(file, runtimeDir) {
       {
         name: "xp-graph",
         setup(b) {
+          // UI kit dibaca juga: className-nya ikut tabel class komponen.
+          b.onResolve({ filter: /^@xp\/runtime\/ui(\/|$)/ }, (a) => b.resolve("./" + a.path.slice("@xp/runtime/".length), { resolveDir: runtimeDir, kind: a.kind }));
           b.onResolve({ filter: /^@xp\/runtime/ }, (a) => ({ path: a.path, external: true }));
           // paket npm saja; entry point dan path absolut (mis. C:\... di Windows) tetap dibaca
           b.onResolve({ filter: /^[^./]/ }, (a) =>

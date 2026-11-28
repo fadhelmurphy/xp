@@ -30,7 +30,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const RUNTIME = path.resolve(here, "..", "runtime");
 export const PROTOCOL_VERSION = 1;
 export const TARGETS = ["auto", "web", "crossplatform"];
-const PRIMITIVES = ["View", "Text", "Image", "Pressable", "ScrollView", "TextInput", "Modal", "NativeView"];
+const PRIMITIVES = ["View", "Text", "Image", "Pressable", "ScrollView", "TextInput", "Modal", "NativeView", "Switch", "Slider", "ActivityIndicator", "Picker"];
 // API yang tidak ada di QuickJS/JavaScriptCore di device. Pemakaian di bundle native = peringatan.
 const NOT_ON_DEVICE = ["document", "window", "localStorage", "Intl", "fetch", "XMLHttpRequest"];
 const COMPONENT_FILE = /\.(tsx|jsx|vue|svelte)$/;
@@ -80,6 +80,10 @@ const externalRuntime = {
   setup(b) {
     b.onResolve({ filter: /^@xp\/runtime(\/.*)?$/ }, (args) => {
       if (RUNTIME_MODULES.includes(args.path)) return { path: args.path, external: true };
+      // UI kit: komponen biasa, ikut di-bundle bersama komponen yang memakainya.
+      if (args.path === "@xp/runtime/ui" || args.path.startsWith("@xp/runtime/ui/")) {
+        return b.resolve("./" + args.path.slice("@xp/runtime/".length), { resolveDir: RUNTIME, kind: args.kind });
+      }
       return { errors: [{ text: `${args.path} tidak bisa dipakai di bundle web` }] };
     });
   },

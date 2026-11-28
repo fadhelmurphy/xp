@@ -37,6 +37,13 @@ fun el(
     children: Any? = null,
 ): XPEl = XPEl(type, key, props, handlers, children, null)
 
+/** Handler primitive; yang null (prop fungsi opsional yang kosong) tidak dipasang. */
+fun xpHandlers(vararg pairs: Pair<String, XPHandler?>): Map<String, XPHandler> {
+    val out = LinkedHashMap<String, XPHandler>()
+    for ((k, v) in pairs) if (v != null) out[k] = v
+    return out
+}
+
 /** `<Card title="..."/>`: komponen user. Identitasnya nama komponen + key/posisi, seperti di JS. */
 fun comp(name: String, key: String?, render: (XPHooks) -> Any?): XPEl = XPEl(name, key, emptyMap(), emptyMap(), null, render)
 

@@ -10,6 +10,7 @@ export const COMPONENTS: Record<string, string> = {
   "kitchen-sink": "tests/fixtures/native",
   "promo-chip": "tests/fixtures/styling",
   "promo-card": "tests/fixtures/styling",
+  "ui-gallery": "examples",
 };
 
 export type Step = { event?: [string, string, unknown[]]; advance?: number; props?: Record<string, unknown>; env?: Record<string, unknown>; unmount?: true };
@@ -141,6 +142,35 @@ export const SCRIPTS: Script[] = [
     props: {},
     env: { width: 400, height: 800, dark: false },
     steps: [{ env: { width: 900, height: 700, dark: false } }, { env: { width: 900, height: 500, dark: true } }],
+  },
+  {
+    // UI kit @xp/runtime/ui: semua komponen dipakai, termasuk Switch/Slider/Picker dan toast bertimer.
+    component: "ui-gallery",
+    props: {},
+    env: { width: 400, height: 800, dark: false },
+    steps: [
+      { event: ["nama", "onChangeText", ["Fa"]] },
+      { event: ["nama", "onChangeText", ["Fadhel"]] },
+      { event: ["kota", "onValueChange", ["bdg"]] },
+      { event: ["plan-yearly", "onPress", []] },
+      { event: ["setuju", "onPress", []] },
+      { event: ["tabs-notif", "onPress", []] },
+      { event: ["notif", "onValueChange", [false]] },
+      { event: ["volume", "onValueChange", [75]] },
+      { event: ["qty-plus", "onPress", []] },
+      { event: ["qty-plus", "onPress", []] },
+      { event: ["topik-Grammar", "onPress", []] },
+      { event: ["faq", "onPress", []] },
+      { event: ["hal-next", "onPress", []] },
+      { event: ["daftar", "onPress", []] },
+      { event: ["batal", "onPress", []] },
+      { event: ["detail", "onPress", []] },
+      { event: ["tutup", "onPress", []] },
+      { event: ["simpan", "onPress", []] },
+      { advance: 1000 },
+      { advance: 2000 },
+      { env: { width: 400, height: 800, dark: true } },
+    ],
   },
 ];
 

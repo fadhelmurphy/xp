@@ -3,12 +3,16 @@
   "api": 1,
   "exports": {
     "@xp/runtime": [
+      "ActivityIndicator",
       "Fragment",
       "Image",
       "Modal",
       "NativeView",
+      "Picker",
       "Pressable",
       "ScrollView",
+      "Slider",
+      "Switch",
       "Text",
       "TextInput",
       "View",

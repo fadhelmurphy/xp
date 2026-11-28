@@ -546,6 +546,20 @@ struct XPRenderer {
                 view = box(container(n.children, s), s, fillWidth, fillHeight, align: containerAlign(s), overlay: overlay)
             }
 
+        case "ScrollView" where n.bool("lazy"):
+            // Daftar panjang: anak dibuat hanya saat terlihat.
+            let horizontal = n.bool("horizontal")
+            let gap = CGFloat(s.mainGap)
+            let ids = n.children
+            let scroll = ScrollView(horizontal ? .horizontal : .vertical) {
+                if horizontal {
+                    LazyHStack(spacing: gap) { ForEach(ids, id: \.self) { id in node(id, slot: .row) } }
+                } else {
+                    LazyVStack(spacing: gap) { ForEach(ids, id: \.self) { id in node(id, slot: .column(stretch: true)) } }
+                }
+            }
+            view = box(scroll, s, fillWidth, fillHeight, align: .topLeading, overlay: overlay)
+
         case "ScrollView":
             let horizontal = n.bool("horizontal")
             var inner = s
@@ -557,6 +571,58 @@ struct XPRenderer {
 
         case "Text", "#text":
             view = box(text(n, s), s, fillWidth, fillHeight, align: textAlign(s))
+
+        case "Switch":
+            let key = n.handler("onValueChange")
+            let model = self.model
+            let toggle = Toggle("", isOn: Binding(get: { n.bool("value") }, set: { on in if let key { model.dispatch(key, [on]) } }))
+                .labelsHidden()
+                .tint(n.string("color").flatMap(XPStyle.parseColor).map { Color(argb: $0) })
+                .disabled(n.bool("disabled"))
+            view = box(toggle, s, fillWidth, fillHeight, align: .leading)
+
+        case "Slider":
+            let key = n.handler("onValueChange")
+            let model = self.model
+            let min = number(n, "min") ?? 0
+            let max = Swift.max(number(n, "max") ?? 100, min)
+            let step = number(n, "step") ?? 1
+            let value = Binding<Double>(
+                get: { Swift.min(Swift.max(number(n, "value") ?? min, min), max) },
+                set: { v in if let key { model.dispatch(key, [v]) } }
+            )
+            let slider = step > 0 ? AnyView(Slider(value: value, in: min...max, step: step)) : AnyView(Slider(value: value, in: min...max))
+            view = box(slider.tint(n.string("color").flatMap(XPStyle.parseColor).map { Color(argb: $0) }).disabled(n.bool("disabled")), s, fillWidth, fillHeight, align: .leading)
+
+        case "ActivityIndicator":
+            let large = n.string("size") == "large"
+            let spinner = ProgressView()
+                .progressViewStyle(.circular)
+                .tint(Color(argb: n.string("color").flatMap(XPStyle.parseColor) ?? 0xFF1F_2328))
+                .controlSize(large ? .large : .regular)
+            view = box(spinner, s, fillWidth, fillHeight, align: .center)
+
+        case "Picker":
+            let key = n.handler("onValueChange")
+            let model = self.model
+            let options = (n.props["options"] as? [[String: Any]]) ?? []
+            let current = options.first { ($0["value"] as? String) == n.string("value") }
+            let menu = Menu {
+                ForEach(Array(options.enumerated()), id: \.offset) { _, o in
+                    Button(o["label"] as? String ?? "") { if let key { model.dispatch(key, [o["value"] as? String ?? ""]) } }
+                }
+            } label: {
+                HStack {
+                    Text(current?["label"] as? String ?? n.string("placeholder") ?? "")
+                        .foregroundColor(current == nil ? Color(argb: 0xFF8C_959F) : Color(argb: s.color ?? 0xFF1F_2328))
+                        .font(.system(size: CGFloat(s.fontSize ?? 16)))
+                        .lineLimit(1)
+                    Spacer(minLength: 4)
+                    Image(systemName: "chevron.down").foregroundColor(Color(argb: 0xFF8C_959F))
+                }
+            }
+            .disabled(n.bool("disabled"))
+            view = box(menu, s, fillWidth, fillHeight, align: .leading)
 
         case "Image":
             let fit = s.objectFit
@@ -627,6 +693,11 @@ struct XPRenderer {
             out = AnyView(out.accessibilityIdentifier(testID))
         }
         return AnyView(out.id(n.id))
+    }
+
+    /// Prop angka (dari JSON: NSNumber; dari mode typed: Double).
+    private func number(_ n: XPNode, _ prop: String) -> Double? {
+        (n.props[prop] as? NSNumber)?.doubleValue ?? (n.props[prop] as? Double)
     }
 
     private func text(_ n: XPNode, _ s: XPStyle) -> some View {

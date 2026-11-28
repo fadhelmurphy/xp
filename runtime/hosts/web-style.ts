@@ -10,6 +10,10 @@ export const TAGS: Record<string, string> = {
   TextInput: "input",
   Modal: "div",
   NativeView: "div",
+  Switch: "input",
+  Slider: "input",
+  ActivityIndicator: "span",
+  Picker: "select",
 };
 
 // Default ala React Native: semua kontainer flex column.
@@ -21,6 +25,13 @@ const BASE: Record<string, Record<string, string>> = {
   Text: { display: "block" },
   Image: { display: "block", "object-fit": "cover" },
   TextInput: { "box-sizing": "border-box", font: "inherit" },
+  Switch: { width: "40px", height: "22px", margin: "0", cursor: "pointer" },
+  Slider: { "box-sizing": "border-box", width: "100%", margin: "0", cursor: "pointer" },
+  ActivityIndicator: {
+    display: "inline-block", "box-sizing": "border-box", "border-radius": "50%", "border-style": "solid",
+    "border-right-color": "transparent", animation: "xp-spin .8s linear infinite", "flex-shrink": "0",
+  },
+  Picker: { "box-sizing": "border-box", font: "inherit", cursor: "pointer" },
   Modal: {
     position: "fixed", inset: "0", display: "flex", "align-items": "center", "justify-content": "center",
     background: "rgba(0,0,0,.45)", padding: "16px", "z-index": "1000",
@@ -93,6 +104,8 @@ export function styleToCss(type: string, style: Style | undefined, extra: Record
   }
   const anyBorder = ["borderWidth", "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth"].some((k) => s[k] !== undefined);
   if (anyBorder && s.borderStyle === undefined) css["border-style"] = "solid";
+  // Hanya sisi tertentu (border-b): sisi lain 0, bukan lebar bawaan browser (medium).
+  if (anyBorder && s.borderWidth === undefined) css["border-width"] = "0";
   if (s.display === "grid" || s.gridColumns !== undefined) {
     css.display = "grid";
     css["grid-template-columns"] = `repeat(${s.gridColumns ?? 1}, minmax(0, 1fr))`;
@@ -110,6 +123,13 @@ export function styleToCss(type: string, style: Style | undefined, extra: Record
   if (clamp && clamp > 0 && extra.numberOfLines === undefined) extra = { ...extra, numberOfLines: clamp };
   if (type === "ScrollView" && extra.horizontal) css["flex-direction"] = "row";
   if (type === "Modal" && !extra.visible) css.display = "none";
+  if ((type === "Switch" || type === "Slider") && typeof extra.color === "string") css["accent-color"] = extra.color;
+  if (type === "ActivityIndicator") {
+    const size = extra.size === "large" ? 36 : 20;
+    css.width = css.height = `${size}px`;
+    css["border-width"] = `${size > 20 ? 4 : 3}px`;
+    css["border-top-color"] = css["border-bottom-color"] = css["border-left-color"] = typeof extra.color === "string" ? extra.color : "currentColor";
+  }
   if (typeof extra.onSwipe === "function" || extra.dragAxis) {
     // Geseran di sumbu itu ditangani xp; scroll di sumbu lain tetap jalan.
     css["touch-action"] = extra.dragAxis === "y" ? "pan-x" : "pan-y";

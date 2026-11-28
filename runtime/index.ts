@@ -7,6 +7,9 @@ export { Fragment, createElement } from "./jsx-runtime";
 export { environment, registerBreakpoints, type Environment } from "./environment";
 export type { VNode } from "./jsx-runtime";
 
+/** Isi `children` komponen: elemen, teks, angka, atau array-nya. Di mode typed dianggap satu elemen. */
+export type Child = VNode | string | number | boolean | null | undefined | Child[];
+
 type Length = number | `${number}%`;
 /** Panjang yang boleh memakai satuan layar: "100vh" (tinggi layar), "100vw" (lebar layar). */
 type ScreenLength = Length | `${number}vh` | `${number}vw`;
@@ -171,7 +174,15 @@ export type ViewProps = Base & Children & Swipe;
 export type TextProps = Base & Children & { numberOfLines?: number };
 export type ImageProps = Base & { src: string; alt?: string };
 export type PressableProps = Base & Children & Swipe & { onPress?: () => void; disabled?: boolean };
-export type ScrollViewProps = Base & Children & { horizontal?: boolean };
+export type ScrollViewProps = Base &
+  Children & {
+    horizontal?: boolean;
+    /**
+     * Daftar panjang: di Android/iOS hanya anak yang terlihat yang dirender (LazyColumn /
+     * LazyVStack). Di web tidak berpengaruh.
+     */
+    lazy?: boolean;
+  };
 export type TextInputProps = Base & {
   value?: string;
   placeholder?: string;
@@ -179,6 +190,31 @@ export type TextInputProps = Base & {
   secure?: boolean;
 };
 export type ModalProps = Base & Children & { visible: boolean; onRequestClose?: () => void };
+export type SwitchProps = Base & {
+  value: boolean;
+  onValueChange?: (value: boolean) => void;
+  disabled?: boolean;
+  /** Warna saat aktif. */
+  color?: string;
+};
+export type SliderProps = Base & {
+  value: number;
+  min?: number;
+  max?: number;
+  step?: number;
+  onValueChange?: (value: number) => void;
+  disabled?: boolean;
+  color?: string;
+};
+export type ActivityIndicatorProps = Base & { size?: "small" | "large"; color?: string };
+export type PickerOption = { label: string; value: string };
+export type PickerProps = Base & {
+  value?: string;
+  options: PickerOption[];
+  placeholder?: string;
+  onValueChange?: (value: string) => void;
+  disabled?: boolean;
+};
 export type NativeViewProps = Base &
   Children & {
     /** Nama view native yang didaftarkan app (`nativeViews` di XPView Android/iOS). */
@@ -199,6 +235,14 @@ export const Pressable = primitive<PressableProps>("Pressable");
 export const ScrollView = primitive<ScrollViewProps>("ScrollView");
 export const TextInput = primitive<TextInputProps>("TextInput");
 export const Modal = primitive<ModalProps>("Modal");
+/** Saklar on/off. Web: `<input type="checkbox" role="switch">`, Android: Switch, iOS: Toggle. */
+export const Switch = primitive<SwitchProps>("Switch");
+/** Penggeser nilai. Web: `<input type="range">`, Android: Slider, iOS: Slider. */
+export const Slider = primitive<SliderProps>("Slider");
+/** Indikator loading. Web: lingkaran CSS, Android: CircularProgressIndicator, iOS: ProgressView. */
+export const ActivityIndicator = primitive<ActivityIndicatorProps>("ActivityIndicator");
+/** Pilihan dari daftar. Web: `<select>`, Android: menu dropdown, iOS: Picker gaya menu. */
+export const Picker = primitive<PickerProps>("Picker");
 /**
  * View native milik app (peta, video, kamera, custom view). App mendaftarkannya dengan nama di
  * XPView; children ditampilkan sebagai pengganti di web atau kalau nama itu tidak didaftarkan.

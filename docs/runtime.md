@@ -36,10 +36,14 @@ Simpan di `src/counter.tsx`, lalu `npx github:fadhelmurphy/xp build`. Tidak perl
 | `Text` | `style`, `numberOfLines`, `children` | `span` | `Text` | `Text` |
 | `Image` | `src`, `alt`, `style` | `img` | `AsyncImage` | `AsyncImage` |
 | `Pressable` | `onPress`, `onSwipe`, `dragAxis`, `disabled`, `style`, `children` | `div` + click | `clickable` | `Button` |
-| `ScrollView` | `horizontal`, `style`, `children` | `div` + overflow | `verticalScroll` / `horizontalScroll` | `ScrollView` |
+| `ScrollView` | `horizontal`, `lazy`, `style`, `children` | `div` + overflow | `verticalScroll` / `horizontalScroll`; `lazy`: `LazyColumn` / `LazyRow` | `ScrollView`; `lazy`: `LazyVStack` / `LazyHStack` |
 | `TextInput` | `value`, `placeholder`, `onChangeText`, `secure`, `style` | `input` | `BasicTextField` | `TextField` / `SecureField` |
 | `Modal` | `visible`, `onRequestClose`, `style`, `children` | overlay | `Dialog` | `.sheet` |
 | `NativeView` | `name`, `props`, `onEvent`, `style`, `children` | `div` berisi children | view yang didaftarkan app | view yang didaftarkan app |
+| `Switch` | `value`, `onValueChange(boolean)`, `disabled`, `color` | `input type=checkbox role=switch` | `Switch` | `Toggle` |
+| `Slider` | `value`, `min`, `max`, `step`, `onValueChange(number)`, `disabled`, `color` | `input type=range` | `Slider` | `Slider` |
+| `ActivityIndicator` | `size` (`small`/`large`), `color` | lingkaran CSS berputar | `CircularProgressIndicator` | `ProgressView` |
+| `Picker` | `value`, `options` (`{ label, value }[]`), `placeholder`, `onValueChange(string)`, `disabled` | `select` | kotak + `DropdownMenu` | `Menu` |
 
 Semua primitive juga menerima `className` (class Tailwind, lihat [styling.md](styling.md)), `pressedStyle` / `hoverStyle` / `focusStyle` (lihat [Style](#style)), `testID` (untuk tes), dan `entering` (animasi masuk, lihat [Animasi](#animasi)).
 
@@ -91,6 +95,24 @@ Area yang bisa ditekan. Isinya bebas.
 ```
 
 Belum ada mode paging, jadi belum bisa dipakai untuk carousel yang digeser.
+
+Untuk daftar panjang (ratusan baris), pakai `lazy`: di Android dan iOS hanya baris yang terlihat yang dibuat view-nya. Logika komponennya tetap membuat semua elemen, jadi untuk ribuan baris tetap bagi per halaman.
+
+### Switch, Slider, Picker
+
+Input terkontrol seperti `TextInput`: tampilannya mengikuti `value`, perubahan datang lewat `onValueChange`.
+
+```tsx
+const [on, setOn] = useState(true);
+const [vol, setVol] = useState(40);
+const [kota, setKota] = useState("");
+
+<Switch value={on} onValueChange={setOn} />
+<Slider value={vol} min={0} max={100} step={5} onValueChange={setVol} />
+<Picker value={kota} placeholder="Pilih kota" options={[{ label: "Jakarta", value: "jkt" }, { label: "Bandung", value: "bdg" }]} onValueChange={setKota} />
+```
+
+Komponen siap pakai di atasnya (tombol, kartu, form, dialog, toast, dan lain-lain) ada di [UI kit](ui.md).
 
 ### TextInput
 

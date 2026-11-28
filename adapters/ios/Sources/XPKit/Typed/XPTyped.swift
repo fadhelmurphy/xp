@@ -38,6 +38,9 @@ public func el(_ type: String, props: [String: Any?] = [:], handlers: [String: X
     XPEl(type, key, props, handlers, children, nil)
 }
 
+/// Handler primitive; yang nil (prop fungsi opsional yang kosong) tidak dipasang.
+public func xpHandlers(_ m: [String: XPHandler?]) -> [String: XPHandler] { m.compactMapValues { $0 } }
+
 /// `<Card title="..."/>`: komponen user. Identitasnya nama komponen + key/posisi, seperti di JS.
 public func comp<P>(_ name: String, _ key: String?, _ props: P, _ render: @escaping (P, XPHooks) -> Any?) -> XPEl {
     XPEl(name, key, [:], [:], nil) { h in render(props, h) }

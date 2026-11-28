@@ -118,6 +118,16 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 
 private const val TAG = "XP"
 
@@ -812,11 +822,54 @@ private fun XPNodeView(ctx: XPRenderCtx, node: XPRNode, slot: Slot) {
         }
         "ScrollView" -> {
             val horizontal = node.bool("horizontal")
+            if (node.bool("lazy")) {
+                XPLazyList(ctx, node, style, base.xpBox(style), horizontal)
+                return
+            }
             val scroll = rememberScrollState()
             val scrollMod = if (horizontal) Modifier.horizontalScroll(scroll) else Modifier.verticalScroll(scroll)
             XPContainer(ctx, node, if (horizontal) style.copy(direction = "row") else style, base, scrollMod)
         }
         "Text", "#text" -> XPText(ctx, node, style, base)
+        "Switch" -> {
+            val onChange = node.handler("onValueChange")
+            val accent = node.string("color")?.let { XPStyle.parseColor(it) }?.let { Color(it) }
+            Switch(
+                checked = node.bool("value"),
+                onCheckedChange = { onChange?.invoke(listOf(it)) },
+                enabled = !node.bool("disabled"),
+                modifier = base.xpBox(style),
+                colors = if (accent != null) SwitchDefaults.colors(checkedTrackColor = accent) else SwitchDefaults.colors(),
+            )
+        }
+        "Slider" -> {
+            val onChange = node.handler("onValueChange")
+            val min = (node.props["min"] as? Number)?.toFloat() ?: 0f
+            val max = (node.props["max"] as? Number)?.toFloat() ?: 100f
+            val step = (node.props["step"] as? Number)?.toFloat() ?: 1f
+            val accent = node.string("color")?.let { XPStyle.parseColor(it) }?.let { Color(it) }
+            // Slider Compose: `steps` = jumlah titik di antara min dan max.
+            val steps = if (step > 0f) (((max - min) / step).roundToInt() - 1).coerceAtLeast(0) else 0
+            Slider(
+                value = ((node.props["value"] as? Number)?.toFloat() ?: min).coerceIn(min, max),
+                onValueChange = { v -> onChange?.invoke(listOf(v.toDouble())) },
+                valueRange = min..max,
+                steps = steps,
+                enabled = !node.bool("disabled"),
+                modifier = base.xpBox(style),
+                colors = if (accent != null) SliderDefaults.colors(thumbColor = accent, activeTrackColor = accent) else SliderDefaults.colors(),
+            )
+        }
+        "ActivityIndicator" -> {
+            val large = node.string("size") == "large"
+            val color = node.string("color")?.let { XPStyle.parseColor(it) }?.let { Color(it) } ?: Color(0xFF1F2328)
+            CircularProgressIndicator(
+                modifier = base.xpBox(style).size(if (large) 36.dp else 20.dp),
+                color = color,
+                strokeWidth = if (large) 4.dp else 2.5.dp,
+            )
+        }
+        "Picker" -> XPPicker(node, style, base)
         "Image" -> AsyncImage(
             model = node.string("src"),
             contentDescription = node.string("alt"),
@@ -1069,6 +1122,57 @@ private fun XPTextInput(ctx: XPRenderCtx, node: XPRNode, style: XPStyle, base: M
             }
         },
     )
+}
+
+/** ScrollView `lazy`: anak dirender hanya saat terlihat (LazyColumn / LazyRow). */
+@Composable
+private fun XPLazyList(ctx: XPRenderCtx, node: XPRNode, style: XPStyle, modifier: Modifier, horizontal: Boolean) {
+    val children = node.children
+    if (horizontal) {
+        LazyRow(modifier, horizontalArrangement = Arrangement.spacedBy(style.mainGap.dp)) {
+            items(children, key = { it.id }) { c -> XPNodeView(ctx, c, Slot.Free) }
+        }
+    } else {
+        LazyColumn(modifier, verticalArrangement = Arrangement.spacedBy(style.mainGap.dp)) {
+            items(children, key = { it.id }) { c -> XPNodeView(ctx, c, Slot.Free) }
+        }
+    }
+}
+
+/** Picker: kotak berisi pilihan terpilih, menu dropdown saat ditekan. */
+@Composable
+private fun XPPicker(node: XPRNode, style: XPStyle, base: Modifier) {
+    @Suppress("UNCHECKED_CAST")
+    val options = (node.props["options"] as? List<Map<String, Any?>>).orEmpty()
+    val value = node.string("value")
+    val selected = options.firstOrNull { it["value"] == value }
+    val onChange = node.handler("onValueChange")
+    var open by remember(node.id) { mutableStateOf(false) }
+    val enabled = !node.bool("disabled")
+    val textColor = style.color?.let { Color(it) } ?: Color(0xFF1F2328)
+    Box(base.xpBox(style).clickable(enabled = enabled) { open = true }) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = selected?.get("label")?.toString() ?: node.string("placeholder") ?: "",
+                color = if (selected == null) Color(0xFF8C959F) else textColor,
+                fontSize = (style.fontSize ?: 16f).sp,
+                modifier = Modifier.weight(1f),
+                maxLines = 1,
+            )
+            Text("▾", color = Color(0xFF8C959F), fontSize = (style.fontSize ?: 16f).sp)
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            for (o in options) {
+                DropdownMenuItem(
+                    text = { Text(o["label"]?.toString() ?: "") },
+                    onClick = {
+                        open = false
+                        onChange?.invoke(listOf(o["value"]?.toString() ?: ""))
+                    },
+                )
+            }
+        }
+    }
 }
 
 @Composable

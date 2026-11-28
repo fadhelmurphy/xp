@@ -6,7 +6,7 @@ import { createRoot, HANDOVER_VERSION, TEXT, type Handover, type Host, type Snap
 
 export { HANDOVER_VERSION };
 import { swipeDirection } from "./gesture";
-import { htmlAttrs } from "./html";
+import { htmlAttrs, pickerOptions } from "./html";
 import { cssText, dividerCss, KEYFRAMES, styleToCss, TAGS } from "./web-style";
 
 // Prop event → event DOM + cara mengambil argumennya.
@@ -14,7 +14,15 @@ const EVENTS: Record<string, [string, (e: Event) => unknown[]]> = {
   onPress: ["click", () => []],
   onChangeText: ["input", (e) => [(e.target as HTMLInputElement).value]],
   onRequestClose: ["click", () => []], // klik backdrop Modal
+  onValueChange: ["change", (e) => valueOf(e.target as HTMLInputElement)],
 };
+
+/** Nilai Switch (boolean), Slider (number), atau Picker (string) dari elemen input. */
+function valueOf(el: HTMLInputElement): unknown[] {
+  if (el.type === "checkbox") return [el.checked];
+  if (el.type === "range") return [Number(el.value)];
+  return [el.value];
+}
 
 type EnteringProp = { opacity?: number; translateX?: number; translateY?: number; duration?: number };
 
@@ -86,7 +94,9 @@ class DomHost implements Host {
       win.addEventListener("pointerup", release as EventListener);
       win.addEventListener("pointercancel", release as EventListener);
     });
-    for (const [prop, [evt, args]] of Object.entries(EVENTS)) {
+    for (const [prop, [evt0, args]] of Object.entries(EVENTS)) {
+      // Slider: nilai dikirim selama digeser, bukan hanya saat dilepas.
+      const evt = prop === "onValueChange" && this.types.get(id) === "Slider" ? "input" : evt0;
       el.addEventListener(evt, (e) => {
         if (this.detached) return;
         if (prop === "onRequestClose" && e.target !== el) return; // hanya klik di backdrop
@@ -97,7 +107,10 @@ class DomHost implements Host {
           e.stopPropagation();
           if (swiped) return (swiped = false); // akhir geseran bukan tap
         }
-        if (!this.props.get(id)?.disabled) fn(...args(e));
+        if (this.props.get(id)?.disabled) return;
+        fn(...args(e));
+        // Input terkontrol (seperti React): tampilan mengikuti `value` dari komponen, bukan klik.
+        if (prop === "onValueChange") queueMicrotask(() => !this.detached && this.paint(id));
       });
     }
 
@@ -200,12 +213,22 @@ class DomHost implements Host {
       const css = { ...styleToCss(type, merged, p), ...dividerCss(this.props.get(parent!)?.style, siblings.indexOf(id), siblings.length) };
       const style = cssText(css);
       if (el.getAttribute("style") !== style) el.setAttribute("style", style);
-      if (merged?.animation && merged.animation !== "none") ensureKeyframes(el.ownerDocument);
+      if ((merged?.animation && merged.animation !== "none") || type === "ActivityIndicator") ensureKeyframes(el.ownerDocument);
     }
     const next = htmlAttrs(type, p);
     for (const k of this.attrs.get(id) ?? []) if (!(k in next)) el.removeAttribute(k);
+    if (type === "Picker") {
+      const html = pickerOptions(p);
+      if ((el as any).__xpOptions !== html) {
+        el.innerHTML = html;
+        (el as any).__xpOptions = html;
+      }
+      (el as HTMLSelectElement).value = typeof p.value === "string" && (p.options ?? []).some((o: any) => o.value === p.value) ? p.value : "";
+    }
+    if (type === "Switch") (el as HTMLInputElement).checked = !!p.value;
     for (const [k, v] of Object.entries(next)) {
       if (k === "value") (el as HTMLInputElement).value = v; // property, bukan atribut
+      else if (k === "checked") continue; // lewat property di atas
       else if (el.getAttribute(k) !== v) el.setAttribute(k, v);
     }
     this.attrs.set(id, Object.keys(next));
@@ -222,6 +245,8 @@ class DomHost implements Host {
     const empties: Node[] = [];
     const match = (id: number, dom: Node): boolean => {
       const kids = this.children.get(id) ?? [];
+      // <option> Picker dibuat dari prop `options`, bukan dari children.
+      if (this.types.get(id) === "Picker") return true;
       const domKids = [...dom.childNodes].filter((n) => {
         if (n.nodeType === 3 && !n.textContent) return empties.push(n), false; // teks kosong diabaikan
         return n.nodeType === 1 || n.nodeType === 3;

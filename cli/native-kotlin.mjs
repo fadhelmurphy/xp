@@ -14,9 +14,10 @@
 import { build } from "esbuild";
 import { createHash } from "node:crypto";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import ts from "typescript";
 
-const PRIMITIVES = ["View", "Text", "Image", "Pressable", "ScrollView", "TextInput", "Modal", "NativeView"];
+const PRIMITIVES = ["View", "Text", "Image", "Pressable", "ScrollView", "TextInput", "Modal", "NativeView", "Switch", "Slider", "ActivityIndicator", "Picker"];
 const RUNTIME_API = [
   "useState", "useEffect", "useMemo", "useCallback", "useRef", "createElement", "Fragment",
   "environment", "registerBreakpoints",
@@ -66,6 +67,10 @@ export async function bundleForNative(file, extraPlugins = []) {
       {
         name: "xp-kotlin-runtime",
         setup(b) {
+          // UI kit (@xp/runtime/ui) adalah komponen biasa: ikut dikompilasi.
+          b.onResolve({ filter: /^@xp\/runtime\/ui(\/.*)?$/ }, (a) =>
+            b.resolve("./" + a.path.slice("@xp/runtime/".length), { resolveDir: path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "runtime"), kind: a.kind }),
+          );
           b.onResolve({ filter: /^@xp\/runtime(\/.*)?$/ }, () => ({ path: "runtime", namespace: "xp-kotlin" }));
           b.onLoad({ filter: /.*/, namespace: "xp-kotlin" }, () => ({ contents: KOTLIN_RUNTIME_MODULE, loader: "js" }));
           // CSS (tema Tailwind) tidak ikut kode native.

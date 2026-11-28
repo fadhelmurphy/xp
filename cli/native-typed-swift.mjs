@@ -87,7 +87,7 @@ const swift = {
 /** Tipe yang aman dipakai dari banyak thread (Sendable): tidak butuh nonisolated(unsafe). */
 function sendable(t) {
   if (t.k === "num" || t.k === "str" || t.k === "bool") return true;
-  if (t.k === "opt" || t.k === "list") return sendable(t.t);
+  if (t.k === "opt" || t.k === "list" || t.k === "map") return sendable(t.t);
   return false;
 }
 
@@ -460,11 +460,13 @@ class SwiftCompiler extends Compiler {
     fn.parameters.forEach((p, i) => {
       if (p.dotDotDotToken) this.fail(p, "parameter rest belum didukung di mode typed");
       const pt = this.typeOfNode(p.name);
+      // Parameter opsional / bernilai default boleh tidak diisi pemanggil (khusus fungsi, bukan closure).
+      const def = !closure && (p.questionToken || p.initializer) ? " = nil" : "";
       if (ts.isIdentifier(p.name) && !p.initializer) {
-        params.push(`${label}${this.nameFor(this.symbolOf(p.name), p.name.text)}: ${this.t.param(p.questionToken ? opt(pt) : pt)}`);
+        params.push(`${label}${this.nameFor(this.symbolOf(p.name), p.name.text)}: ${this.t.param(p.questionToken ? opt(pt) : pt)}${def}`);
       } else {
         const raw = `a${i}_${this.counter++}`;
-        params.push(`${label}${raw}: ${this.t.param(p.initializer ? opt(pt) : pt)}`);
+        params.push(`${label}${raw}: ${this.t.param(p.initializer ? opt(pt) : pt)}${def}`);
         this.bindParam(p, raw, p.initializer ? opt(pt) : pt, pre, ind, ctx);
       }
     });
@@ -672,7 +674,7 @@ class SwiftCompiler extends Compiler {
       else if (ts.isMethodDeclaration(p)) values.set(key, this.lambda(p, ctx, null, field.t).code);
       else return this.fail(p, "properti object ini belum didukung");
     }
-    const args = t.cls.fields.map((f) => (values.has(f.name) ? values.get(f.name) : isOpt(f.t) ? "nil" : this.fail(e, `properti '${f.name}' wajib diisi`).code));
+    const args = t.cls.fields.map((f) => (values.has(f.name) ? values.get(f.name) : isOpt(f.t) || f.t.k === "el" ? "nil" : this.fail(e, `properti '${f.name}' wajib diisi`).code));
     return { code: `${t.cls.name}(${args.join(", ")})`, type: t };
   }
 
@@ -700,12 +702,18 @@ class SwiftCompiler extends Compiler {
       if (ts.isPropertyAssignment(p)) v = this.expr(p.initializer, t.t.k === "any" ? null : t.t, ctx);
       else if (ts.isShorthandPropertyAssignment(p)) v = this.ident(p.name, ctx);
       else return this.fail(p, "properti object ini belum didukung");
-      if (!/^(-?[\d.]+(e-?\d+)?|"(?:[^"\\]|\\.)*"|true|false|nil|xpMap\(.*\))$/.test(v.code)) constant = false;
+      // konstanta: angka, string tanpa interpolasi `\(...)`, boolean, nil, atau map konstanta
+      if (!/^(-?[\d.]+(e-?\d+)?|"(?:[^"\\]|\\[^(])*"|true|false|nil|xpMap\(.*\))$/.test(v.code)) constant = false;
       // kunci yang sama: yang terakhir menang (seperti JS); literal dictionary Swift tidak boleh dobel
       pending.delete(key);
       pending.set(key, `${swiftString(key)}: ${this.hostValue(v)}`);
     }
     flush();
+    // Dictionary bertipe (mis. Record<string, string>): dictionary Swift biasa.
+    if (t.t.k !== "any" && parts.length <= 1 && !e.properties.some((p) => ts.isSpreadAssignment(p))) {
+      const body = parts.length ? parts[0].slice("xpMap(".length, -1) : "[:]";
+      return { code: `(${body} as [String: ${this.t.type(t.t)}])`, type: t };
+    }
     if (!parts.length) return { code: "xpMap([:])", type: t };
     const code = parts.length === 1 ? parts[0] : `xpMerge(${parts.join(", ")})`;
     if (constant && ctx.scope !== "module") return { code: this.hoist(code), type: t };
@@ -970,6 +978,14 @@ class SwiftCompiler extends Compiler {
       if (name === "toString") return wrapOpt({ code: this.optRecv(recv, (r) => (digits ? `XPStd.toString(${r}, ${digits})` : `XPStd.str(${r})`), false), type: T.str });
     }
     if (b.k === "list") return wrapOpt(this.listMethod(recv, b, q, name, e, want, ctx));
+    // Field berisi fungsi di object bertipe: `toast.show("...")`.
+    const field = b.k === "obj" ? b.cls.fields.find((f) => f.name === name) : null;
+    if (field && base(field.t).k === "fn") {
+      const ft = base(field.t);
+      const args = this.args(e, ctx, ft.params);
+      const call = isOpt(field.t) ? "?" : "";
+      return wrapOpt({ code: `${recv.code}${q}${field.id}${call}(${args.join(", ")})`, type: isOpt(field.t) ? opt(ft.ret) : ft.ret });
+    }
     if (b.k === "regex" && name === "test") return { code: `XPStd.test(${recv.code}, ${this.expr(a[0], T.str, ctx).code})`, type: T.bool };
     return this.fail(e, `method '${name}' pada ${b.k} belum didukung di mode typed`);
   }
@@ -1238,7 +1254,7 @@ class SwiftCompiler extends Compiler {
     const dict = list.length ? `[${list.join(", ")}]` : "[:]";
     if (className) parts.push(`props: XPClassName.props(CLS, h, xpProps(${dict}), ${className})`);
     else if (list.length) parts.push(`props: xpProps(${dict})`);
-    if (handlers.length) parts.push(`handlers: [${handlers.join(", ")}]`);
+    if (handlers.length) parts.push(`handlers: xpHandlers([${handlers.join(", ")}])`);
     if (key) parts.push(`key: ${key}`);
     if (kids) parts.push(`children: ${kids}`);
     return { code: `el(${parts.join(", ")})`, type: T.el };
@@ -1273,7 +1289,12 @@ class SwiftCompiler extends Compiler {
     if (ft.k === "setter") return `{ (a: [Any?]) in ${f.code}(${cast(ft.t, 0, valueNode)}) }`;
     if (ft.k !== "fn") return this.fail(valueNode, "handler harus fungsi").code;
     const args = ft.params.map((t, i) => cast(t, i, valueNode));
-    const call = `${f.code}${isOpt(f.type) ? "?" : ""}(${args.join(", ")})`;
+    if (isOpt(f.type)) {
+      // Fungsi opsional yang kosong: handler tidak dipasang (sama dengan prop undefined di JS).
+      const call = `xpF(${args.join(", ")})`;
+      return `${f.code}.map { xpF in { (a: [Any?]) in ${ft.ret.k === "void" ? call : `_ = ${call}`} } }`;
+    }
+    const call = `${f.code}(${args.join(", ")})`;
     return `{ (a: [Any?]) in ${ft.ret.k === "void" ? call : `_ = ${call}`} }`;
   }
 
@@ -1309,7 +1330,7 @@ class SwiftCompiler extends Compiler {
     }
     let propsCode = "()";
     if (info.cls) {
-      const args = info.cls.fields.map((f) => (values.has(f.name) ? values.get(f.name) : isOpt(f.t) ? "nil" : this.fail(opening, `prop '${f.name}' wajib diisi`).code));
+      const args = info.cls.fields.map((f) => (values.has(f.name) ? values.get(f.name) : isOpt(f.t) || f.t.k === "el" ? "nil" : this.fail(opening, `prop '${f.name}' wajib diisi`).code));
       propsCode = `${info.cls.name}(${args.join(", ")})`;
     }
     return { code: `comp(${swiftString(info.name)}, ${key ?? "nil"}, ${propsCode}) { p, h in ${info.name}(p, h) }`, type: T.el };
@@ -1413,12 +1434,50 @@ function reindent(code) {
   return out.join("\n");
 }
 
+/** Isi string literal dihapus, kecuali kode di dalam interpolasi `\(...)` (yang tetap dihitung sebagai pemakaian). */
+function stripStrings(code) {
+  let out = "";
+  let i = 0;
+  const str = () => {
+    // code[i] = kutip pembuka
+    out += '"';
+    i++;
+    while (i < code.length && code[i] !== '"') {
+      if (code[i] === "\\" && code[i + 1] === "(") {
+        let depth = 1;
+        i += 2;
+        out += " ";
+        while (i < code.length && depth > 0) {
+          if (code[i] === '"') {
+            str();
+            continue;
+          }
+          if (code[i] === "(") depth++;
+          else if (code[i] === ")") depth--;
+          if (depth > 0) out += code[i];
+          i++;
+        }
+        out += " ";
+        continue;
+      }
+      i += code[i] === "\\" ? 2 : 1;
+    }
+    out += '"';
+    i++;
+  };
+  while (i < code.length) {
+    if (code[i] === '"') str();
+    else out += code[i++];
+  }
+  return out;
+}
+
 /**
  * Rapikan hasil supaya Xcode tidak memberi peringatan: `var` yang tidak pernah diubah → `let`,
  * nilai yang tidak dipakai → `_`. Nama di kode hasil unik per file (lihat Compiler.nameFor).
  */
 function tidy(code) {
-  const stripped = code.replace(/"(?:[^"\\]|\\.)*"/g, '""');
+  const stripped = stripStrings(code);
   const count = (name) => (stripped.match(new RegExp(`(?<![\\w.])${name}\\b`, "g")) ?? []).length;
   const assigned = (name) => new RegExp(`(?<![\\w.])${name}\\s*(=(?!=)|\\+=|-=)`).test(stripped.replace(new RegExp(`(var|let) ${name}\\b[^\\n]*`, "g"), ""));
   const lines = code.split("\n");
