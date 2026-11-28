@@ -15,6 +15,10 @@ android {
         versionName = "0.1"
         buildConfigField("String", "XP_URL", "\"${providers.gradleProperty("xpUrl").getOrElse("http://10.0.2.2:4400")}\"")
     }
+    buildTypes {
+        // Untuk benchmark: Compose di build debug jauh lebih lambat. Ditandatangani dengan kunci debug.
+        release { signingConfig = signingConfigs.getByName("debug") }
+    }
     buildFeatures {
         compose = true
         buildConfig = true

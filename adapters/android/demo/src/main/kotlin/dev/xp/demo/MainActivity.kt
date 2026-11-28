@@ -18,6 +18,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -56,6 +57,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             MaterialTheme {
                 var reload by remember { mutableIntStateOf(0) }
+                var bench by remember { mutableStateOf(false) }
                 Column(
                     Modifier
                         .fillMaxSize()
@@ -66,13 +68,20 @@ class MainActivity : ComponentActivity() {
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     Text("App native (Jetpack Compose)", fontSize = 20.sp)
-                    val compiled = XPCompiled.registry?.components?.keys.orEmpty()
+                    val compiled = XPCompiled.registry?.components?.keys.orEmpty() +
+                        XPCompiled.typedRegistry?.components?.keys.orEmpty().map { "$it (typed)" }
                     Text(
                         if (compiled.isEmpty()) "Komponen di bawah dimuat dari ${BuildConfig.XP_URL}"
                         else "Terkompilasi ke APK: ${compiled.sorted().joinToString()}",
                         fontSize = 12.sp,
                         color = Color.Gray,
                     )
+
+                    OutlinedButton(onClick = { bench = !bench }) { Text(if (bench) "Kembali ke contoh" else "Benchmark") }
+                    if (bench) {
+                        BenchScreen(BuildConfig.XP_URL)
+                        return@Column
+                    }
 
                     // Komponen yang sama dengan yang dipakai app Next.js.
                     key(reload) {

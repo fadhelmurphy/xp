@@ -186,3 +186,7 @@ Animasi: `transitionDuration` di style → `animateColorAsState`/`animateFloatAs
 - Timer: `XPView` membaca `XP.nextTimer()` setelah setiap perubahan, menunggu dengan `delay`, lalu memanggil `XP.tick()`. Timer berhenti saat `XPView` keluar dari komposisi.
 - Swipe dideteksi dengan `detectDragGestures`. Kode Compose ini, termasuk timer dan `live`, belum dikompilasi di sini.
 - Komponen terkompilasi: runtime `compiled/` dan hasil compiler sudah dites dengan kotlinc di JVM, dibandingkan langkah demi langkah dengan bundle JS (`tests/native-kotlin.test.ts`). Penyambungannya ke `XPView` dan task Gradle di dalam build Android belum pernah dijalankan; task-nya sendiri sudah dicoba dengan Gradle di luar Android.
+
+## Benchmark
+
+Layar **Benchmark** di app demo membandingkan `promo-slider` versi xp dengan versi yang ditulis langsung dengan Compose; versi Flutter-nya di [`bench/flutter`](../../bench/flutter). Cara menjalankan dan membaca angkanya ada di [`bench/flutter/README.md`](../../bench/flutter/README.md). Pakai build release: `./gradlew :demo:installRelease -PxpNative`.
