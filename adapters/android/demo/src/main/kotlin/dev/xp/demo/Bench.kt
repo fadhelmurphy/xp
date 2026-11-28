@@ -35,6 +35,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -78,7 +79,7 @@ private class FrameStats {
 @Composable
 private fun RecordFrames(running: Boolean, stats: FrameStats) {
     val window: Window? = (LocalContext.current as? Activity)?.window
-    DisposableEffect(running, window) {
+    DisposableEffect(running, window, stats) {
         if (!running || window == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return@DisposableEffect onDispose {}
         val listener = Window.OnFrameMetricsAvailableListener { _, metrics, _ ->
             stats.frames.add(metrics.getMetric(FrameMetrics.TOTAL_DURATION) / 1_000_000.0)
@@ -90,21 +91,29 @@ private fun RecordFrames(running: Boolean, stats: FrameStats) {
 
 @Composable
 fun BenchScreen(base: String) {
-    var mode by remember { mutableStateOf<String?>(null) }
-    var result by remember { mutableStateOf(mapOf<String, String>()) }
+    // Antrean mode yang dijalankan berurutan; "Bergantian" mengisi xp/Compose 3x supaya
+    // urutan (JIT, suhu CPU, emulator yang sedang sibuk) tidak menguntungkan salah satu.
+    var queue by remember { mutableStateOf(listOf<String>()) }
+    var result by remember { mutableStateOf(listOf<Pair<String, String>>()) }
     var run by remember { mutableIntStateOf(0) }
     val stats = remember(run) { FrameStats() }
+    val current = queue.firstOrNull()
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("$SLIDERS slider, ganti slide setiap $AUTOPLAY ms, diukur ${DURATION / 1000} detik.", fontSize = 12.sp, color = Color.Gray)
+        Text("$SLIDERS slider, ganti slide setiap $AUTOPLAY ms, diukur ${DURATION / 1000} detik per run.", fontSize = 12.sp, color = Color.Gray)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (m in listOf("xp", "Compose")) {
-                OutlinedButton(enabled = mode == null, onClick = { mode = m; run++ }) { Text("Jalankan $m") }
+                OutlinedButton(enabled = current == null, onClick = { result = emptyList(); queue = listOf(m); run++ }) { Text(m) }
             }
+            OutlinedButton(enabled = current == null, onClick = {
+                result = emptyList()
+                queue = List(3) { listOf("xp", "Compose") }.flatten()
+                run++
+            }) { Text("Bergantian 3x") }
         }
         for ((m, r) in result) Text("$m: $r", fontSize = 13.sp)
+        if (current != null) Text("Menjalankan $current (${queue.size} run tersisa)...", fontSize = 12.sp, color = Color.Gray)
 
-        val current = mode
         if (current != null) {
             RecordFrames(running = true, stats = stats)
             LaunchedEffect(run) {
@@ -115,11 +124,15 @@ fun BenchScreen(base: String) {
                 val s = DURATION / 1000.0
                 val work = if (current == "xp") " · render komponen %.0f/dtk · node di-recompose %.0f/dtk".format(XPStats.componentRenders / s, XPStats.nodeCompositions / s) else ""
                 result = result + (current to stats.summary() + work)
-                mode = null
+                delay(500) // jeda antar run
+                queue = queue.drop(1)
+                if (queue.isNotEmpty()) run++
             }
-            repeat(SLIDERS) {
-                if (current == "xp") XPView(base = base, name = "promo-slider", props = mapOf("autoplay" to AUTOPLAY))
-                else PromoSliderCompose(autoplay = AUTOPLAY)
+            key(run) {
+                repeat(SLIDERS) {
+                    if (current == "xp") XPView(base = base, name = "promo-slider", props = mapOf("autoplay" to AUTOPLAY))
+                    else PromoSliderCompose(autoplay = AUTOPLAY)
+                }
             }
         }
     }
