@@ -234,7 +234,7 @@ Tidak perlu `import React`. Hooks yang tersedia: `useState`, `useEffect`, `useMe
 
 Elemen yang bisa dipakai hanya `View`, `Text`, `Image`, `Pressable`, `ScrollView`, `TextInput`, `Modal`, dan `NativeView` (view native milik app, misalnya peta atau kalender, yang didaftarkan app di `XPView`). Tag HTML akan ditolak TypeScript. Styling lewat prop `style` atau `className` (Tailwind), lihat [Styling dan Tailwind](#styling-dan-tailwind).
 
-Penjelasan lengkap setiap primitive, props, hooks, dan style ada di [docs/runtime.md](docs/runtime.md). Komponen siap pakai (Button, Card, Input, Select, Tabs, Dialog, Sheet, Toast, dan lainnya) ada di UI kit `@xp/runtime/ui`, lihat [docs/ui.md](docs/ui.md).
+Penjelasan lengkap setiap primitive, props, hooks, dan style ada di [docs/runtime.md](docs/runtime.md). Komponen siap pakai (Button, Card, Input, Select, Tabs, Dialog, Sheet, Toast, dan lainnya) ada di UI kit `@xp/runtime/ui`, lihat [docs/ui.md](docs/ui.md). Warnanya memakai design token yang bisa diganti dengan `@theme` milik Anda ([Design token sendiri](docs/ui.md#design-token-sendiri)).
 
 Di device tidak ada `document`, `window`, `fetch`, atau `Intl`. Kalau bundle native memakainya, build akan memberi peringatan.
 

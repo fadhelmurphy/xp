@@ -98,6 +98,8 @@ export default function Chip({ label }: { label: string }) {
 
 File CSS yang di-import komponen xp hanya boleh berisi konfigurasi Tailwind (`@import "tailwindcss"`, `@theme`, dan sejenisnya). Tanpa file CSS, tema bawaan Tailwind dipakai.
 
+`@theme` yang sama juga mengatur warna dan radius UI kit `@xp/runtime/ui` (token `--color-primary`, `--color-border`, dan lainnya), lihat [Design token sendiri](ui.md#design-token-sendiri).
+
 ### Varian
 
 | Varian | Web | Android / iOS |
