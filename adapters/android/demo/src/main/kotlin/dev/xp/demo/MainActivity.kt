@@ -1,6 +1,8 @@
 package dev.xp.demo
 
 import android.os.Bundle
+import android.util.Log
+import java.io.File
 import android.widget.CalendarView
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -11,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -51,13 +54,39 @@ private val calendar: XPNativeView = {
 
 private val nativeViews = mapOf("calendar" to calendar)
 
+/**
+ * Crash terakhir disimpan ke file lalu ditampilkan saat app dibuka lagi, supaya stack trace bisa
+ * dilihat tanpa adb. Android 11+ tidak selalu menampilkan dialog untuk crash pertama.
+ */
+private object CrashLog {
+    private var installed = false
+
+    fun install(dir: File) {
+        if (installed) return
+        installed = true
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, e ->
+            runCatching { File(dir, "last-crash.txt").writeText("${thread.name}\n${Log.getStackTraceString(e)}") }
+            previous?.uncaughtException(thread, e)
+        }
+    }
+
+    fun read(dir: File): String? = File(dir, "last-crash.txt").takeIf { it.exists() }?.readText()
+
+    fun clear(dir: File) {
+        File(dir, "last-crash.txt").delete()
+    }
+}
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        CrashLog.install(filesDir)
         setContent {
             MaterialTheme {
                 var reload by remember { mutableIntStateOf(0) }
                 var bench by remember { mutableStateOf(false) }
+                var crash by remember { mutableStateOf(CrashLog.read(filesDir)) }
                 Column(
                     Modifier
                         .fillMaxSize()
@@ -68,6 +97,11 @@ class MainActivity : ComponentActivity() {
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     Text("App native (Jetpack Compose)", fontSize = 20.sp)
+                    crash?.let { trace ->
+                        Text("App sempat crash. Stack trace terakhir:", fontSize = 13.sp, color = Color(0xFFCF222E))
+                        SelectionContainer { Text(trace.take(4000), fontSize = 10.sp) }
+                        OutlinedButton(onClick = { CrashLog.clear(filesDir); crash = null }) { Text("Hapus log crash") }
+                    }
                     val compiled = XPCompiled.registry?.components?.keys.orEmpty() +
                         XPCompiled.typedRegistry?.components?.keys.orEmpty().map { "$it (typed)" }
                     Text(
