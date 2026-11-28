@@ -1,0 +1,51 @@
+/*
+ * Token warna UI kit @xp/runtime/ui (nilai bawaan: netral, mirip shadcn/ui).
+ * Ganti di CSS milik komponen Anda, mis. styles/theme.css yang di-import komponen:
+ *
+ *   @theme {
+ *     --color-primary: #e11d48;
+ *     --color-primary-foreground: #ffffff;
+ *     --radius-md: 12px;
+ *   }
+ *
+ * Token `*-dark` dipakai saat mode gelap.
+ */
+@theme {
+  --color-background: #ffffff;
+  --color-background-dark: #0a0a0a;
+  --color-foreground: #0a0a0a;
+  --color-foreground-dark: #fafafa;
+
+  --color-primary: #171717;
+  --color-primary-dark: #fafafa;
+  --color-primary-foreground: #fafafa;
+  --color-primary-foreground-dark: #171717;
+
+  --color-secondary: #f5f5f5;
+  --color-secondary-dark: #262626;
+  --color-secondary-foreground: #171717;
+  --color-secondary-foreground-dark: #fafafa;
+
+  --color-muted: #e5e5e5;
+  --color-muted-dark: #262626;
+  --color-muted-foreground: #737373;
+  --color-muted-foreground-dark: #a3a3a3;
+
+  /* latar saat ditekan */
+  --color-accent: #f5f5f5;
+  --color-accent-dark: #262626;
+
+  --color-border: #e5e5e5;
+  --color-border-dark: #262626;
+  --color-input: #d4d4d4;
+  --color-input-dark: #404040;
+  --color-ring: #171717;
+  --color-ring-dark: #d4d4d4;
+
+  --color-destructive: #dc2626;
+  --color-destructive-foreground: #ffffff;
+  --color-success: #16a34a;
+  --color-success-foreground: #ffffff;
+  --color-warning: #f59e0b;
+  --color-warning-foreground: #ffffff;
+}

@@ -857,6 +857,9 @@ export async function xpClassTable(file, { projectDir, runtimeDir }) {
 
   // Tema: CSS Tailwind yang di-import komponen (boleh berisi @theme), atau tema bawaan.
   let source = "";
+  // Token bawaan UI kit dulu, CSS milik komponen sesudahnya: @theme pemakai menimpa nilai bawaan.
+  const kit = path.join(runtimeDir, "ui") + path.sep;
+  cssFiles.sort((a, b) => Number(!a.startsWith(kit)) - Number(!b.startsWith(kit)));
   for (const f of cssFiles) {
     const text = await readFile(f, "utf8");
     if (!TAILWIND.test(text) && !/@theme\b/.test(text)) {

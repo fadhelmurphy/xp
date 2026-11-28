@@ -577,7 +577,7 @@ struct XPRenderer {
             let model = self.model
             let toggle = Toggle("", isOn: Binding(get: { n.bool("value") }, set: { on in if let key { model.dispatch(key, [on]) } }))
                 .labelsHidden()
-                .tint(n.string("color").flatMap(XPStyle.parseColor).map { Color(argb: $0) })
+                .tint((n.string("color").flatMap(XPStyle.parseColor) ?? s.color).map { Color(argb: $0) })
                 .disabled(n.bool("disabled"))
             view = box(toggle, s, fillWidth, fillHeight, align: .leading)
 
@@ -592,13 +592,13 @@ struct XPRenderer {
                 set: { v in if let key { model.dispatch(key, [v]) } }
             )
             let slider = step > 0 ? AnyView(Slider(value: value, in: min...max, step: step)) : AnyView(Slider(value: value, in: min...max))
-            view = box(slider.tint(n.string("color").flatMap(XPStyle.parseColor).map { Color(argb: $0) }).disabled(n.bool("disabled")), s, fillWidth, fillHeight, align: .leading)
+            view = box(slider.tint((n.string("color").flatMap(XPStyle.parseColor) ?? s.color).map { Color(argb: $0) }).disabled(n.bool("disabled")), s, fillWidth, fillHeight, align: .leading)
 
         case "ActivityIndicator":
             let large = n.string("size") == "large"
             let spinner = ProgressView()
                 .progressViewStyle(.circular)
-                .tint(Color(argb: n.string("color").flatMap(XPStyle.parseColor) ?? 0xFF1F_2328))
+                .tint(Color(argb: n.string("color").flatMap(XPStyle.parseColor) ?? s.color ?? 0xFF1F_2328))
                 .controlSize(large ? .large : .regular)
             view = box(spinner, s, fillWidth, fillHeight, align: .center)
 

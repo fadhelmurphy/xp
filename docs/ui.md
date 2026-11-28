@@ -62,10 +62,44 @@ Contoh semua komponen dalam satu layar: [`examples/ui-gallery.tsx`](../examples/
 
 `Option` (untuk `Select`, `RadioGroup`, `Tabs`) adalah `{ label: string; value: string }`.
 
-## Mengubah tampilan
+## Design token sendiri
+
+Warna UI kit tidak ditulis langsung (`bg-neutral-900`), tapi lewat token semantik seperti shadcn/ui: `bg-primary`, `text-muted-foreground`, `border-border`, dan seterusnya. Nilai bawaannya ada di [`runtime/ui/theme.css`](../runtime/ui/theme.css). Untuk design system sendiri, timpa token itu dengan `@theme` di file CSS yang di-import komponen Anda:
+
+```css
+/* styles/brand.css */
+@theme {
+  --color-primary: #e11d48;            /* tombol utama, checkbox, switch, progress */
+  --color-primary-foreground: #ffffff; /* teks di atas primary */
+  --color-primary-dark: #fb7185;       /* versi mode gelap */
+  --color-border: #fda4af;
+  --radius-md: 10px;                   /* radius ikut skala Tailwind (rounded-md, rounded-xl, ...) */
+}
+```
+
+```tsx
+import { Button } from "@xp/runtime/ui";
+import "./styles/brand.css";
+```
+
+Token dibaca saat `xp build`, jadi hasilnya sama di web, Android, dan iOS, termasuk versi Kotlin/Swift bertipe. Tidak ada biaya saat runtime.
+
+| Token | Dipakai untuk |
+|---|---|
+| `background`, `foreground` | latar dan teks utama (kartu, input, dialog) |
+| `primary`, `primary-foreground` | tombol utama, badge, chip/checkbox/radio terpilih, switch, slider, progress, toast |
+| `secondary`, `secondary-foreground` | tombol secondary, daftar tab, `Kbd` |
+| `muted`, `muted-foreground` | avatar, skeleton, jalur progress; teks keterangan |
+| `accent` | latar saat ditekan (outline, ghost, list) |
+| `border`, `input`, `ring` | garis kartu/daftar, garis input, input saat fokus |
+| `destructive`, `success`, `warning` (+ `-foreground`) | tombol/badge/error |
+
+Setiap token punya pasangan `-dark` untuk mode gelap (mis. `--color-background-dark`).
+
+Cara lain:
 
 - Hampir semua komponen menerima `className`; class itu ditambahkan setelah class bawaan, jadi yang Anda tulis menang.
-- Warna dan radius mengikuti palet Tailwind `neutral`. Untuk brand sendiri, salin komponennya dari [`runtime/ui/index.tsx`](../runtime/ui/index.tsx) ke proyek Anda dan ganti class-nya; komponen itu tetap jalan di semua platform.
+- Untuk perubahan yang lebih dari warna (bentuk, susunan), salin komponennya dari [`runtime/ui/index.tsx`](../runtime/ui/index.tsx) ke proyek Anda; komponen itu tetap jalan di semua platform.
 
 ## Yang sudah dites
 

@@ -1,0 +1,7 @@
+/* Design token milik "brand": menimpa token bawaan UI kit. */
+@theme {
+  --color-primary: #e11d48;
+  --color-primary-foreground: #ffffff;
+  --color-border: #fda4af;
+  --radius-xl: 24px;
+}

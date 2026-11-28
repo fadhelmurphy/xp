@@ -833,7 +833,7 @@ private fun XPNodeView(ctx: XPRenderCtx, node: XPRNode, slot: Slot) {
         "Text", "#text" -> XPText(ctx, node, style, base)
         "Switch" -> {
             val onChange = node.handler("onValueChange")
-            val accent = node.string("color")?.let { XPStyle.parseColor(it) }?.let { Color(it) }
+            val accent = (node.string("color")?.let { XPStyle.parseColor(it) } ?: style.color)?.let { Color(it) }
             Switch(
                 checked = node.bool("value"),
                 onCheckedChange = { onChange?.invoke(listOf(it)) },
@@ -847,7 +847,7 @@ private fun XPNodeView(ctx: XPRenderCtx, node: XPRNode, slot: Slot) {
             val min = (node.props["min"] as? Number)?.toFloat() ?: 0f
             val max = (node.props["max"] as? Number)?.toFloat() ?: 100f
             val step = (node.props["step"] as? Number)?.toFloat() ?: 1f
-            val accent = node.string("color")?.let { XPStyle.parseColor(it) }?.let { Color(it) }
+            val accent = (node.string("color")?.let { XPStyle.parseColor(it) } ?: style.color)?.let { Color(it) }
             // Slider Compose: `steps` = jumlah titik di antara min dan max.
             val steps = if (step > 0f) (((max - min) / step).roundToInt() - 1).coerceAtLeast(0) else 0
             Slider(
@@ -862,7 +862,7 @@ private fun XPNodeView(ctx: XPRenderCtx, node: XPRNode, slot: Slot) {
         }
         "ActivityIndicator" -> {
             val large = node.string("size") == "large"
-            val color = node.string("color")?.let { XPStyle.parseColor(it) }?.let { Color(it) } ?: Color(0xFF1F2328)
+            val color = (node.string("color")?.let { XPStyle.parseColor(it) } ?: style.color)?.let { Color(it) } ?: Color(0xFF1F2328)
             CircularProgressIndicator(
                 modifier = base.xpBox(style).size(if (large) 36.dp else 20.dp),
                 color = color,

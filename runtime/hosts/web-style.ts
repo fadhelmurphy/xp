@@ -123,12 +123,14 @@ export function styleToCss(type: string, style: Style | undefined, extra: Record
   if (clamp && clamp > 0 && extra.numberOfLines === undefined) extra = { ...extra, numberOfLines: clamp };
   if (type === "ScrollView" && extra.horizontal) css["flex-direction"] = "row";
   if (type === "Modal" && !extra.visible) css.display = "none";
-  if ((type === "Switch" || type === "Slider") && typeof extra.color === "string") css["accent-color"] = extra.color;
+  // Warna Switch/Slider/ActivityIndicator: prop `color`, kalau kosong warna teks (className text-*).
+  const accent = typeof extra.color === "string" ? extra.color : typeof s.color === "string" ? s.color : undefined;
+  if ((type === "Switch" || type === "Slider") && accent) css["accent-color"] = accent;
   if (type === "ActivityIndicator") {
     const size = extra.size === "large" ? 36 : 20;
     css.width = css.height = `${size}px`;
     css["border-width"] = `${size > 20 ? 4 : 3}px`;
-    css["border-top-color"] = css["border-bottom-color"] = css["border-left-color"] = typeof extra.color === "string" ? extra.color : "currentColor";
+    css["border-top-color"] = css["border-bottom-color"] = css["border-left-color"] = accent ?? "currentColor";
   }
   if (typeof extra.onSwipe === "function" || extra.dragAxis) {
     // Geseran di sumbu itu ditangani xp; scroll di sumbu lain tetap jalan.
