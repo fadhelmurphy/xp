@@ -340,8 +340,9 @@ private fun XPTypedView(
     LaunchedEffect(rt, revision) {
         while (true) {
             val wait = rt.nextTimer()
-            if (wait < 0) break
-            delay(wait)
+            if (wait < 0 || failure != null) break
+            // Minimal 1 ms: delay(0) tidak melepas main thread, jadi setTimeout(0) berulang bisa membuat ANR.
+            delay(wait.coerceAtLeast(1L))
             guard { rt.tick() }
         }
     }
