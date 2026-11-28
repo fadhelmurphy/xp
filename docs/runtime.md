@@ -340,6 +340,12 @@ Mode typed butuh tipe yang pasti. Komponen yang memakai salah satu hal berikut o
 
 `XP_NATIVE_MODE=dynamic xp build ...` memaksa mode dinamis untuk semua komponen.
 
+#### Eksperimen: mode compose (Android)
+
+`compileTypedKotlin({ ..., compose: true })` menulis komponen sebagai fungsi `@Composable`: `useState` memakai `MutableState`, `useEffect` memakai `SideEffect`, dan Compose sendiri yang memilih komponen mana yang dirender ulang (runtime `typed/XPCompose.kt`, tanpa reconciler xp). Hasilnya sudah sama dengan bundle JS di semua skenario tes (`tests/native-compose.test.ts`, dijalankan dengan Recomposer Compose sungguhan).
+
+Mode ini belum dipakai `xp build`. Di JVM, bagian logikanya (tanpa UI) masih lebih lambat daripada runtime typed: mount 72 µs vs 28 µs, tap 36 µs vs 10 µs untuk `promo-slider`. Keuntungannya baru terasa kalau renderer Compose juga ikut dirender ulang sebagian saja, dan itu harus diukur di HP.
+
 Perbedaan kecil yang perlu diketahui di Swift: array tidak punya identitas, jadi `setItems(sama)` dan deps hook membandingkan isi array, bukan referensinya.
 
 ## Contoh lengkap

@@ -76,11 +76,24 @@ data class XPEnv(val width: Double, val height: Double, val dark: Boolean)
 class XPRef<T>(var current: T)
 
 /** Setter dari useState: `setX(v)` atau `setX.update { prev -> ... }`. */
-class XPSetter<T> internal constructor(private val hook: XPHooks.Slot) {
-    operator fun invoke(value: T) = hook.set(value)
+abstract class XPSetter<T> {
+    abstract operator fun invoke(value: T)
+
+    abstract fun update(f: (T) -> T)
+}
+
+private class SlotSetter<T>(private val hook: XPHooks.Slot) : XPSetter<T>() {
+    override fun invoke(value: T) = hook.set(value)
 
     @Suppress("UNCHECKED_CAST")
-    fun update(f: (T) -> T) = hook.set(f(hook.value as T))
+    override fun update(f: (T) -> T) = hook.set(f(hook.value as T))
+}
+
+/** Bagian hooks yang dipakai className: ukuran layar / mode gelap, dan breakpoint yang perlu dipantau. */
+interface XPEnvSource {
+    val env: XPEnv
+
+    fun registerBreakpoints(list: List<Double>, viewport: Boolean)
 }
 
 class XPState<T>(val value: T, val set: XPSetter<T>) {
@@ -89,7 +102,7 @@ class XPState<T>(val value: T, val set: XPSetter<T>) {
 }
 
 /** Hooks satu instance komponen. Urutan pemanggilan harus tetap (aturan hooks yang sama dengan React). */
-class XPHooks internal constructor(internal val rt: XPTypedRuntime, internal val inst: XPTypedRuntime.CompInst) {
+class XPHooks internal constructor(internal val rt: XPTypedRuntime, internal val inst: XPTypedRuntime.CompInst) : XPEnvSource {
     internal class Slot(val rt: XPTypedRuntime) {
         var hasValue = false
         var value: Any? = null
@@ -122,7 +135,7 @@ class XPHooks internal constructor(internal val rt: XPTypedRuntime, internal val
         if (!s.hasValue) {
             s.value = init()
             s.hasValue = true
-            s.setter = XPSetter<T>(s)
+            s.setter = SlotSetter<T>(s)
         }
         s.owner = inst
         return XPState(s.value as T, s.setter as XPSetter<T>)
@@ -160,7 +173,9 @@ class XPHooks internal constructor(internal val rt: XPTypedRuntime, internal val
         }
     }
 
-    val env: XPEnv get() = rt.env
+    override val env: XPEnv get() = rt.env
+
+    override fun registerBreakpoints(list: List<Double>, viewport: Boolean) = rt.registerBreakpoints(list, viewport)
 
     fun setTimeout(ms: Double, f: () -> Unit): Double = rt.addTimer(ms, f, repeating = false)
     fun setInterval(ms: Double, f: () -> Unit): Double = rt.addTimer(ms, f, repeating = true)

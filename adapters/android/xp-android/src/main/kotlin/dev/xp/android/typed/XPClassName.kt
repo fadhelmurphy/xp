@@ -119,10 +119,10 @@ object XPClassName {
 
     /** Props elemen + className → props dengan style (dan pressedStyle/hoverStyle/focusStyle). */
     @Suppress("UNCHECKED_CAST")
-    fun props(t: Table, h: XPHooks, props: Map<String, Any?>, className: String?): Map<String, Any?> {
+    fun props(t: Table, h: XPEnvSource, props: Map<String, Any?>, className: String?): Map<String, Any?> {
         if (className == null) return props
         val env = h.env
-        h.rt.registerBreakpoints(t.breakpoints, t.viewport)
+        h.registerBreakpoints(t.breakpoints, t.viewport)
         val r = resolve(t, env, className)
         val user = props["style"] as? Map<String, Any?>
         val raw = merge(LinkedHashMap(), r.style)

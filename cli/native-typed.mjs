@@ -431,10 +431,10 @@ export class Compiler {
       } else {
         params.push("p: Unit");
       }
-      params.push("h: XPHooks");
+      params.push(`h: ${this.hooksType}`);
       this.components.set(sym ?? fn, { name, cls: p ? this.typeOfNode(p.name).cls : null });
     } else {
-      if (isHook) params.push("h: XPHooks");
+      if (isHook) params.push(`h: ${this.hooksType}`);
       fn.parameters.forEach((p, i) => {
         if (p.dotDotDotToken) this.fail(p, "parameter rest belum didukung di mode typed");
         let pt = this.typeOfNode(p.name);
@@ -449,7 +449,9 @@ export class Compiler {
         }
       });
     }
-    head.push(`${ind}fun ${name}(${params.join(", ")}): ${this.t.type(ret)} {`);
+    // Mode compose: komponen dan custom hook adalah fungsi @Composable (hooks memakai state Compose).
+    const composable = this.compose && (isComp || isHook) ? "@Composable " : "";
+    head.push(`${ind}${composable}fun ${name}(${params.join(", ")}): ${this.t.type(ret)} {`);
     this.functionBody(fn, body, ind + "    ", ctx);
     return [...head, ...body, `${ind}}`];
   }
@@ -1693,7 +1695,7 @@ export class Compiler {
       propsCode = `${info.cls.name}(${args.join(", ")})`;
     }
     const p = this.tmp("p");
-    return { code: `run { val ${p} = ${propsCode}; comp(${kotlinString(info.name)}, ${key ?? "null"}) { h -> ${info.name}(${p}, h) } }`, type: T.el };
+    return { code: `run { val ${p} = ${propsCode}; ${this.compose ? "ccomp" : "comp"}(${kotlinString(info.name)}, ${key ?? "null"}) { h -> ${info.name}(${p}, h) } }`, type: T.el };
   }
 
   pendingComponent(sym) {
@@ -1815,7 +1817,7 @@ function compilerOptions() {
  * Analisis bersama Kotlin/Swift: program TypeScript, modul, nama, dan isi modul (kode target).
  * `CompilerClass` menentukan bahasa targetnya.
  */
-export function compileModules({ file, name, projectDir, classes = null, CompilerClass = Compiler, target = kotlin }) {
+export function compileModules({ file, name, projectDir, classes = null, CompilerClass = Compiler, target = kotlin, compose = false }) {
   const entry = path.resolve(file);
   const program = ts.createProgram([entry], compilerOptions());
   const diags = ts
@@ -1828,6 +1830,8 @@ export function compileModules({ file, name, projectDir, classes = null, Compile
   }
   const c = new CompilerClass(program, entry, projectDir, target);
   c.classTable = classes;
+  c.compose = compose;
+  c.hooksType = compose ? "XPComposeHooks" : "XPHooks";
   c.components = new Map();
   c.componentProps = new Map();
   c.hookFns = new Set();
@@ -1866,8 +1870,8 @@ export function compileModules({ file, name, projectDir, classes = null, Compile
  * Kompilasi satu komponen ke Kotlin bertipe.
  * @returns {{ code: string, typeName: string, hash: string }}
  */
-export function compileTypedKotlin({ file, name, projectDir, classes = null }) {
-  const { c, body, root, hash, typeName } = compileModules({ file, name, projectDir, classes });
+export function compileTypedKotlin({ file, name, projectDir, classes = null, compose = false }) {
+  const { c, body, root, hash, typeName } = compileModules({ file, name, projectDir, classes, compose });
   const classDecls = c.classOrder.flatMap((cls) => [...kotlinClass(cls, kotlin), ""]);
   const rootCall = root.cls ? `${root.name}(${root.cls.name}.fromHost(props), h)` : `${root.name}(Unit, h)`;
   const code = reindent(`// Dibuat oleh xp build dari ${kotlinString(name)} (mode typed). Jangan diubah manual.
@@ -1875,14 +1879,14 @@ export function compileTypedKotlin({ file, name, projectDir, classes = null }) {
 
 package dev.xp.generated
 
-import dev.xp.android.typed.*
+${compose ? "import androidx.compose.runtime.Composable\n" : ""}import dev.xp.android.typed.*
 
-object ${typeName} : XPTypedComponent {
+object ${typeName} : ${compose ? "XPComposeComponent" : "XPTypedComponent"} {
     override val name = ${kotlinString(name)}
     override val hash = ${kotlinString(hash)}
 
 ${c.usesClasses ? `    private val CLS = XPClassName.table(${kotlinString(JSON.stringify(classes))})\n\n` : ""}${classDecls.join("\n")}${c.hoisted.join("\n")}${c.hoisted.length ? "\n\n" : ""}${body.join("\n")}
-    override fun render(props: Map<String, Any?>, h: XPHooks): Any? = ${rootCall}
+    ${compose ? "@Composable " : ""}override fun render(props: Map<String, Any?>, h: ${c.hooksType}): Any? = ${rootCall}
 }
 `);
   return { code, typeName, hash };
