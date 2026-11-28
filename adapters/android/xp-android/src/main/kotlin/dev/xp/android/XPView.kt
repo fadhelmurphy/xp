@@ -76,6 +76,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -652,8 +653,9 @@ private fun Color.argb(): Long = toArgb().toLong() and 0xFFFFFFFFL
 @Composable
 private fun animated(s: XPStyle): XPStyle {
     val ms = s.transitionMs.coerceAtLeast(0)
+    // Tanpa transition tidak ada state animasi sama sekali (kebanyakan node).
+    if (ms == 0) return s
     val easing = easingOf(s.easing)
-    // Selalu dipanggil (urutan composable harus tetap), durasi 0 = langsung.
     val bg by animateColorAsState(Color(s.background ?: 0x00000000L), tween(ms, easing = easing), label = "xp-bg")
     val border by animateColorAsState(Color(s.borderColor ?: 0xFF000000L), tween(ms, easing = easing), label = "xp-border")
     val color by animateColorAsState(Color(s.color ?: 0xFF000000L), tween(ms, easing = easing), label = "xp-color")
@@ -665,7 +667,6 @@ private fun animated(s: XPStyle): XPStyle {
     val rotate by animateFloatAsState(s.rotate, tween(ms, easing = easing), label = "xp-rotate")
     val tx by animateFloatAsState((s.translateX as? XPSize.Dp)?.value ?: 0f, tween(ms, easing = easing), label = "xp-tx")
     val ty by animateFloatAsState((s.translateY as? XPSize.Dp)?.value ?: 0f, tween(ms, easing = easing), label = "xp-ty")
-    if (ms == 0) return s
     return s.copy(
         scaleX = scaleX,
         scaleY = scaleY,
@@ -684,13 +685,13 @@ private fun animated(s: XPStyle): XPStyle {
 /** Prop `entering`: node yang muncul setelah mount bergerak dari nilai awal ke posisi normal. */
 @Composable
 private fun Modifier.entering(node: XPRNode, ctx: XPRenderCtx): Modifier {
-    val e = node.entering()
-    val play = e != null && node.createdAt > ctx.mountRevision
+    // Hanya node yang punya `entering` yang membuat state animasi.
+    val e = node.entering() ?: return this
+    val play = node.createdAt > ctx.mountRevision
     val progress = remember(node.id) { Animatable(if (play) 0f else 1f) }
     LaunchedEffect(node.id, play) {
-        if (play) progress.animateTo(1f, tween(e!!.durationMs, easing = LinearOutSlowInEasing))
+        if (play) progress.animateTo(1f, tween(e.durationMs, easing = LinearOutSlowInEasing))
     }
-    if (e == null) return this
     return graphicsLayer {
         val p = progress.value
         alpha = e.opacity + (1f - e.opacity) * p
@@ -745,19 +746,25 @@ private fun Modifier.testTagOf(node: XPRNode): Modifier = node.string("testID")?
 @Composable
 private fun Modifier.xpTransform(s: XPStyle): Modifier {
     val anim = s.animation
-    val loop = rememberInfiniteTransition(label = "xp-anim")
-    val t by loop.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            tween(if (anim == "pulse") 2000 else 1000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "xp-anim-t",
-    )
     val moved = s.scaleX != 1f || s.scaleY != 1f || s.rotate != 0f || s.translateX != null || s.translateY != null
     if (!moved && anim == null) return this
+    // Animasi berulang hanya untuk node yang memakainya. Nilainya dibaca di graphicsLayer (fase
+    // gambar), jadi tidak memicu recomposition di setiap frame.
+    val progress: State<Float>? = if (anim != null) {
+        rememberInfiniteTransition(label = "xp-anim").animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                tween(if (anim == "pulse") 2000 else 1000, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "xp-anim-t",
+        )
+    } else {
+        null
+    }
     return graphicsLayer {
+        val t = progress?.value ?: 0f
         fun len(v: XPSize?, full: Float) = when (v) {
             is XPSize.Dp -> v.value.dp.toPx()
             is XPSize.Percent -> v.fraction * full
@@ -792,9 +799,10 @@ private fun Modifier.xpTransform(s: XPStyle): Modifier {
 private fun XPNodeView(ctx: XPRenderCtx, node: XPRNode, slot: Slot) {
     // Keadaan elemen untuk pressedStyle / focusStyle / hoverStyle (varian className active:, focus:, hover:).
     val interaction = remember(node.id) { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val focused by interaction.collectIsFocusedAsState()
-    val hovered by interaction.collectIsHoveredAsState()
+    // Hanya node yang punya style keadaan itu yang memantau interaksi (tiap pantauan = satu coroutine).
+    val pressed = if (node.hasStateStyle("pressed")) interaction.collectIsPressedAsState().value else false
+    val focused = if (node.hasStateStyle("focus")) interaction.collectIsFocusedAsState().value else false
+    val hovered = if (node.hasStateStyle("hover")) interaction.collectIsHoveredAsState().value else false
     val config = LocalConfiguration.current
     val parsed = remember(node.props["style"], node.props["pressedStyle"], node.props["focusStyle"], node.props["hoverStyle"], pressed, focused, hovered, config.screenWidthDp, config.screenHeightDp) {
         XPStyle.parse(node.styleFor(pressed = pressed, focused = focused, hovered = hovered))
