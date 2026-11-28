@@ -61,6 +61,9 @@ before(() => {
     ...files,
     path.join(gen, "XPTypedComponents.kt"),
     path.join(ROOT, "tests/native/TypedHarness.kt"),
+    path.join(SDK, "XPRenderNode.kt"),
+    path.join(SDK, "XPTree.kt"),
+    path.join(ROOT, "tests/native/VersionCheck.kt"),
   ];
   const out = spawnSync(kotlinc, [...sources, "-d", jar], { encoding: "utf8" });
   assert.equal(out.status, 0, `kotlinc gagal:\n${out.stderr}`);
@@ -92,3 +95,8 @@ for (const script of SCRIPTS.filter((s) => TYPED.includes(s.component))) {
     js.forEach((tree: unknown, i: number) => assert.deepEqual(kt[i], tree, `langkah ${i}`));
   });
 }
+
+test("renderer melewati node yang tidak berubah, handler tetap yang terbaru", { skip: !kotlinc && "kotlinc tidak ditemukan" }, () => {
+  const out = execFileSync("java", ["-cp", `${jar}${path.delimiter}${stdlib}`, "VersionCheckKt"], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+  assert.equal(out.trim(), "ok");
+});

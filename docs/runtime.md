@@ -322,7 +322,9 @@ Ada dua cara menerjemahkan komponen ke native, dan `xp build` memilih sendiri pe
 - **Mode typed** (dicoba lebih dulu). Compiler membaca file `.tsx` asli dengan type-checker TypeScript dan menulis Kotlin/Swift bertipe: `number` jadi `Double`, `string` jadi `String`, type alias dan interface jadi class, array jadi `List`/array Swift, JSX jadi pemanggilan `el("View", ...)`. Hasilnya dirender langsung oleh runtime typed di SDK (`XPTyped.kt`, `XPTyped.swift`): tanpa nilai dinamis, tanpa daftar operasi UI, tanpa JSON.
 - **Mode dinamis** (cadangan). Bundle JS diterjemahkan apa adanya dengan nilai dinamis (`JsValue`), lalu UI-nya lewat operasi seperti bundle JS. Cakupannya lebih luas (lihat daftar di atas).
 
-Di JVM, mode typed sekitar 3x lebih cepat daripada mode dinamis untuk `promo-slider` (mount 2,7x, tap 3x). Angka ini dari JVM desktop, bukan HP; coba sendiri dengan `KOTLINC=... node scripts/bench-native.mjs promo-slider`.
+Di JVM, mode typed sekitar 2x lebih cepat daripada mode dinamis untuk `promo-slider` (mount 2,4x, tap 2x). Angka ini dari JVM desktop, bukan HP; coba sendiri dengan `KOTLINC=... node scripts/bench-native.mjs promo-slider`.
+
+Di Android, runtime typed mencatat node mana yang berubah. Renderer Compose memakai pembungkus node yang sama selama node itu tidak berubah, jadi setelah event hanya bagian tree yang berubah yang dirender ulang Compose; dengan mode dinamis seluruh tree dirender ulang. Pencatatan ini menambah sekitar 5 µs per tap di JVM, sebagai ganti kerja Compose yang jauh lebih sedikit. Hematnya di sisi Compose belum diukur di HP.
 
 Mode typed butuh tipe yang pasti. Komponen yang memakai salah satu hal berikut otomatis memakai mode dinamis:
 

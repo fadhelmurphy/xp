@@ -75,6 +75,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -340,10 +341,11 @@ private fun XPTypedView(
             return@Box
         }
         if (mountRevision < 0) return@Box
-        val ctx = XPRenderCtx(revision, mountRevision, nativeViews)
+        // Tanpa revision: node yang tidak berubah (pembungkus sama) dilewati Compose.
+        val ctx = remember(mountRevision, nativeViews) { XPRenderCtx(0, mountRevision, nativeViews) }
         Column(Modifier.fillMaxWidth()) {
             val slot = Slot.InColumn(this, stretch = true)
-            rt.root.forEach { key(it.id) { XPNodeView(ctx, XPTypedRNode(rt, it), slot) } }
+            rt.root.forEach { key(it.id) { XPNodeView(ctx, XPTypedRNode.of(rt, it), slot) } }
         }
     }
 }
@@ -465,9 +467,10 @@ typealias XPNativeView = @Composable XPNativeScope.() -> Unit
 
 // --- tata letak: posisi anak di dalam parent (flex, alignSelf, stretch, margin auto) ---
 
+@Immutable
 private sealed interface Slot {
-    class InColumn(val scope: ColumnScope, val stretch: Boolean) : Slot
-    class InRow(val scope: RowScope) : Slot
+    data class InColumn(val scope: ColumnScope, val stretch: Boolean) : Slot
+    data class InRow(val scope: RowScope) : Slot
     /** position: absolute → ditempatkan oleh XPAbsolute; atau sel grid (lebar diatur grid). */
     data object Free : Slot
 }

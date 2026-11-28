@@ -60,12 +60,27 @@ class XPTreeRNode(private val tree: XPTree, private val node: XPNode, private va
     override fun handler(prop: String): ((List<Any?>) -> Unit)? = node.handler(prop)?.let { key -> { args -> dispatch(key, args) } }
 }
 
-/** Node dari runtime typed. Handler langsung memanggil kode Kotlin komponen. */
-class XPTypedRNode(private val rt: XPTypedRuntime, private val node: XPHostNode) : XPRNode {
+/**
+ * Node dari runtime typed. Handler langsung memanggil kode Kotlin komponen.
+ *
+ * Pembungkus yang sama dipakai lagi selama node (dan turunannya) tidak berubah, jadi Compose bisa
+ * melewati bagian itu saat render ulang. Karena itu handler dicari saat dipanggil, bukan saat
+ * dirender: closure-nya selalu yang terbaru walaupun node tidak dirender ulang.
+ */
+class XPTypedRNode private constructor(private val rt: XPTypedRuntime, private val node: XPHostNode, val version: Int) : XPRNode {
+    companion object {
+        fun of(rt: XPTypedRuntime, node: XPHostNode): XPTypedRNode {
+            val cached = node.view as? XPTypedRNode
+            if (cached != null && cached.version == node.version) return cached
+            return XPTypedRNode(rt, node, node.version).also { node.view = it }
+        }
+    }
+
     override val id: Int get() = node.id
     override val type: String get() = node.type
     override val props: Map<String, Any?> get() = node.props
     override val createdAt: Int get() = node.createdAt
-    override val children: List<XPRNode> get() = node.children.map { XPTypedRNode(rt, it) }
-    override fun handler(prop: String): ((List<Any?>) -> Unit)? = node.handler(prop)?.let { h -> { args -> rt.dispatch(h, args) } }
+    override val children: List<XPRNode> by lazy { node.children.map { of(rt, it) } }
+    override fun handler(prop: String): ((List<Any?>) -> Unit)? =
+        if (node.handler(prop) == null) null else { args -> node.handler(prop)?.let { rt.dispatch(it, args) } }
 }

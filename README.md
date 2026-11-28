@@ -509,7 +509,7 @@ Props berupa `String`, angka, `Boolean`, `null`, `List`, atau `Map`. Kalau props
 
 Dari emulator, server lokal diakses lewat `http://10.0.2.2:4400`. Demo app dan cara menjalankannya ada di [`adapters/android/README.md`](adapters/android/README.md).
 
-Untuk build release, komponen bisa ikut dikompilasi ke dalam app sebagai kode Kotlin, jadi di Play Store tidak ada engine JS lagi. Kalau tipenya jelas, hasilnya Kotlin/Swift bertipe ([mode typed](docs/runtime.md#mode-typed)), sekitar 3x lebih cepat daripada terjemahan dinamis. `xp build` membuat versi Kotlin-nya, dan task Gradle `xpComponents` mengambilnya dari CDN saat app di-build. Lihat [Komponen native di build release](adapters/android/README.md#komponen-native-di-build-release).
+Untuk build release, komponen bisa ikut dikompilasi ke dalam app sebagai kode Kotlin, jadi di Play Store tidak ada engine JS lagi. Kalau tipenya jelas, hasilnya Kotlin/Swift bertipe ([mode typed](docs/runtime.md#mode-typed)), sekitar 2x lebih cepat daripada terjemahan dinamis, dan di Android hanya bagian yang berubah yang dirender ulang Compose. `xp build` membuat versi Kotlin-nya, dan task Gradle `xpComponents` mengambilnya dari CDN saat app di-build. Lihat [Komponen native di build release](adapters/android/README.md#komponen-native-di-build-release).
 
 ## iOS
 

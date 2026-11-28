@@ -67,6 +67,26 @@ class XPHostNode internal constructor(
     var children: List<XPHostNode> = emptyList()
         internal set
 
+    /**
+     * Naik setiap kali node ini atau salah satu turunannya berubah. Renderer memakai ini untuk
+     * melewati bagian tree yang tidak berubah (handler baru saja tidak dihitung sebagai perubahan).
+     */
+    var version: Int = 0
+        private set
+
+    internal var parent: XPHostNode? = null
+
+    /** Dipakai renderer untuk menyimpan pembungkus node (lihat XPTypedRNode). */
+    internal var view: Any? = null
+
+    internal fun changed() {
+        var n: XPHostNode? = this
+        while (n != null) {
+            n.version++
+            n = n.parent
+        }
+    }
+
     fun handler(name: String): XPHandler? = handlers[name]
 }
 
@@ -262,15 +282,26 @@ class XPTypedRuntime(private val component: XPTypedComponent) {
 
     private fun syncChildren(h: HostInst) {
         val nodes = h.children.flatMap { hostNodes(it) }
-        if (nodes != h.node.children) h.node.children = nodes
+        if (nodes != h.node.children) {
+            h.node.children = nodes
+            for (n in nodes) n.parent = h.node
+            h.node.changed()
+        }
+    }
+
+    /** Props dan handler terbaru. Handler selalu diganti (closure-nya membawa state terbaru). */
+    private fun apply(node: XPHostNode, v: XPEl) {
+        val changed = node.props != v.props || node.handlers.keys != v.handlers.keys
+        node.props = v.props
+        node.handlers = v.handlers
+        if (changed) node.changed()
     }
 
     private fun mount(v: XPEl, hostParent: HostInst, depth: Int): Inst {
         val render = v.render
         if (render == null) {
             val inst = HostInst(XPHostNode(nextId++, v.type, v.key, revision + 1))
-            inst.node.props = v.props
-            inst.node.handlers = v.handlers
+            apply(inst.node, v)
             inst.children = reconcile(emptyList(), normalize(v.children), inst, depth + 1)
             syncChildren(inst)
             return inst
@@ -283,8 +314,7 @@ class XPTypedRuntime(private val component: XPTypedComponent) {
     private fun update(inst: Inst, v: XPEl, depth: Int) {
         when (inst) {
             is HostInst -> {
-                inst.node.props = v.props
-                inst.node.handlers = v.handlers
+                apply(inst.node, v)
                 inst.children = reconcile(inst.children, normalize(v.children), inst, depth + 1)
                 syncChildren(inst)
             }
