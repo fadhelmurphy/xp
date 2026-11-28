@@ -62,6 +62,7 @@ before(() => {
     path.join(gen, "XPTypedComponents.kt"),
     path.join(ROOT, "tests/native/TypedHarness.kt"),
     path.join(SDK, "XPRenderNode.kt"),
+    path.join(SDK, "XPStats.kt"),
     path.join(SDK, "XPTree.kt"),
     path.join(ROOT, "tests/native/VersionCheck.kt"),
   ];

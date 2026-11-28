@@ -48,6 +48,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.xp.android.XPStats
 import dev.xp.android.XPView
 import kotlinx.coroutines.delay
 
@@ -109,8 +110,11 @@ fun BenchScreen(base: String) {
             LaunchedEffect(run) {
                 delay(1000) // lewati frame pertama (mount, JIT)
                 stats.frames.clear()
+                XPStats.reset()
                 delay(DURATION)
-                result = result + (current to stats.summary())
+                val s = DURATION / 1000.0
+                val work = if (current == "xp") " · render komponen %.0f/dtk · node di-recompose %.0f/dtk".format(XPStats.componentRenders / s, XPStats.nodeCompositions / s) else ""
+                result = result + (current to stats.summary() + work)
                 mode = null
             }
             repeat(SLIDERS) {

@@ -333,6 +333,7 @@ class XPTypedRuntime(private val component: XPTypedComponent) {
     }
 
     private fun renderComp(inst: CompInst) {
+        dev.xp.android.XPStats.componentRenders++
         val h = inst.hooks ?: XPHooks(this, inst).also { inst.hooks = it }
         h.index = 0
         val out = inst.render(h)

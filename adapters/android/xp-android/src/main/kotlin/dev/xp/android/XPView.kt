@@ -797,6 +797,7 @@ private fun Modifier.xpTransform(s: XPStyle): Modifier {
 
 @Composable
 private fun XPNodeView(ctx: XPRenderCtx, node: XPRNode, slot: Slot) {
+    XPStats.nodeCompositions++
     // Keadaan elemen untuk pressedStyle / focusStyle / hoverStyle (varian className active:, focus:, hover:).
     val interaction = remember(node.id) { MutableInteractionSource() }
     // Hanya node yang punya style keadaan itu yang memantau interaksi (tiap pantauan = satu coroutine).

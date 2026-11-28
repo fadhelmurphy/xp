@@ -51,7 +51,7 @@ object XPTypedComponents : XPTypedRegistry {
 );
 const jar = path.join(work, "bench.jar");
 const sources = [
-  ...["compiled/XPJs.kt", "compiled/JsBuiltins.kt", "compiled/XPComponentRuntime.kt", "typed/XPTyped.kt", "typed/XPClassName.kt", "XPJson.kt", "XPTree.kt"].map((f) => path.join(SDK, f)),
+  ...["compiled/XPJs.kt", "compiled/JsBuiltins.kt", "compiled/XPComponentRuntime.kt", "typed/XPTyped.kt", "typed/XPClassName.kt", "XPJson.kt", "XPTree.kt", "XPStats.kt"].map((f) => path.join(SDK, f)),
   dyn.file,
   typed.file,
   path.join(gen, "Registry.kt"),

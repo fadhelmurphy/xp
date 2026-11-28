@@ -59,6 +59,7 @@ before(async () => {
   const jar = path.join(work, "compose.jar");
   const sources = [
     ...["XPTyped.kt", "XPClassName.kt", "XPCompose.kt"].map((f) => path.join(SDK, "typed", f)),
+    path.join(SDK, "XPStats.kt"),
     ...["XPJs.kt", "JsBuiltins.kt", "XPComponentRuntime.kt"].map((f) => path.join(SDK, "compiled", f)),
     path.join(SDK, "XPJson.kt"),
     gen,
