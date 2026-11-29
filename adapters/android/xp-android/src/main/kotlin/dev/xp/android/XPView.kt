@@ -9,6 +9,12 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.constrainHeight
+import androidx.compose.ui.unit.constrainWidth
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -606,18 +612,23 @@ private fun Modifier.xpBox(s: XPStyle, interaction: Modifier = Modifier, withPad
     if (s.minHeight != null || s.maxHeight != null) {
         m = m.heightIn(min = s.minHeight?.dp ?: Dp.Unspecified, max = s.maxHeight?.dp ?: Dp.Unspecified)
     }
+    val anim = s.anim
     m = when (val w = s.width) {
-        is XPSize.Dp -> m.width(w.value.dp)
+        is XPSize.Dp -> if (anim != null) m else m.width(w.value.dp)
         is XPSize.Percent -> m.fillMaxWidth(w.fraction)
         else -> m
     }
     m = when (val h = s.height) {
-        is XPSize.Dp -> m.height(h.value.dp)
+        is XPSize.Dp -> if (anim != null) m else m.height(h.value.dp)
         is XPSize.Percent -> m.fillMaxHeight(h.fraction)
         else -> m
     }
+    if (anim != null && (s.width is XPSize.Dp || s.height is XPSize.Dp)) {
+        m = m.liveSize(anim.width.takeIf { s.width is XPSize.Dp }, anim.height.takeIf { s.height is XPSize.Dp })
+    }
     s.aspectRatio?.let { m = m.aspectRatio(it) }
-    if (s.opacity < 1f) m = m.alpha(s.opacity)
+    if (anim != null) m = m.graphicsLayer { alpha = anim.opacity.value }
+    else if (s.opacity < 1f) m = m.alpha(s.opacity)
     val shape = s.shape()
     // box-shadow: lapisan dengan blur terbesar → elevation dengan warna shadow-nya.
     s.shadows.filter { !it.isRing && it.blur > 0f }.maxByOrNull { it.blur }?.let { sh ->
@@ -625,10 +636,22 @@ private fun Modifier.xpBox(s: XPStyle, interaction: Modifier = Modifier, withPad
     }
     m = m.xpStrokes(s, shape)
     if (s.rounded || s.clip) m = m.clip(shape)
-    s.background?.let { m = m.background(Color(it), shape) }
+    if (s.background != null) {
+        m = if (anim != null) m.drawBehind { drawOutline(shape.createOutline(size, layoutDirection, this), anim.bg.value) }
+        else m.background(Color(s.background), shape)
+    }
     s.gradient?.let { m = m.background(it.brush(), shape) }
     if (s.hasBorder && s.borderEdges.isUniform && s.borderStyle == "solid") {
-        m = m.border(s.borderEdges.top.dp, Color(s.borderColor ?: 0xFF000000), shape)
+        m = if (anim != null) {
+            m.drawWithContent {
+                drawContent()
+                val w = s.borderEdges.top.dp.toPx()
+                val outline = shape.createOutline(Size(size.width - w, size.height - w), layoutDirection, this)
+                translate(w / 2f, w / 2f) { drawOutline(outline, anim.border.value, style = Stroke(width = w)) }
+            }
+        } else {
+            m.border(s.borderEdges.top.dp, Color(s.borderColor ?: 0xFF000000), shape)
+        }
     }
     m = m.then(interaction)
     if (withPadding && !s.padding.isZero) m = m.xpPadding(s)
@@ -650,6 +673,23 @@ private fun easingOf(name: String): Easing = when (name) {
 
 private fun Color.argb(): Long = toArgb().toLong() and 0xFFFFFFFFL
 
+/** Nilai transisi yang berjalan. State dibaca di fase layout/gambar, tidak di komposisi. */
+private class XPAnim(
+    val bg: State<Color>,
+    val border: State<Color>,
+    val color: State<Color>,
+    val opacity: State<Float>,
+    val width: State<Float>,
+    val height: State<Float>,
+    val scaleX: State<Float>,
+    val scaleY: State<Float>,
+    val rotate: State<Float>,
+    val tx: State<Float>,
+    val ty: State<Float>,
+)
+
+private val XPStyle.anim: XPAnim? get() = live as? XPAnim
+
 /** transitionDuration > 0 → nilai yang bisa dianimasikan bergerak halus ke target barunya. */
 @Composable
 private fun animated(s: XPStyle): XPStyle {
@@ -657,30 +697,36 @@ private fun animated(s: XPStyle): XPStyle {
     // Tanpa transition tidak ada state animasi sama sekali (kebanyakan node).
     if (ms == 0) return s
     val easing = easingOf(s.easing)
-    val bg by animateColorAsState(Color(s.background ?: 0x00000000L), tween(ms, easing = easing), label = "xp-bg")
-    val border by animateColorAsState(Color(s.borderColor ?: 0xFF000000L), tween(ms, easing = easing), label = "xp-border")
-    val color by animateColorAsState(Color(s.color ?: 0xFF000000L), tween(ms, easing = easing), label = "xp-color")
-    val opacity by animateFloatAsState(s.opacity, tween(ms, easing = easing), label = "xp-opacity")
-    val width by animateFloatAsState((s.width as? XPSize.Dp)?.value ?: 0f, tween(ms, easing = easing), label = "xp-width")
-    val height by animateFloatAsState((s.height as? XPSize.Dp)?.value ?: 0f, tween(ms, easing = easing), label = "xp-height")
-    val scaleX by animateFloatAsState(s.scaleX, tween(ms, easing = easing), label = "xp-scale-x")
-    val scaleY by animateFloatAsState(s.scaleY, tween(ms, easing = easing), label = "xp-scale-y")
-    val rotate by animateFloatAsState(s.rotate, tween(ms, easing = easing), label = "xp-rotate")
-    val tx by animateFloatAsState((s.translateX as? XPSize.Dp)?.value ?: 0f, tween(ms, easing = easing), label = "xp-tx")
-    val ty by animateFloatAsState((s.translateY as? XPSize.Dp)?.value ?: 0f, tween(ms, easing = easing), label = "xp-ty")
-    return s.copy(
-        scaleX = scaleX,
-        scaleY = scaleY,
-        rotate = rotate,
-        translateX = if (s.translateX is XPSize.Dp || s.translateX == null) XPSize.Dp(tx).takeIf { tx != 0f || s.translateX != null } else s.translateX,
-        translateY = if (s.translateY is XPSize.Dp || s.translateY == null) XPSize.Dp(ty).takeIf { ty != 0f || s.translateY != null } else s.translateY,
-        background = s.background?.let { bg.argb() },
-        borderColor = s.borderColor?.let { border.argb() },
-        color = s.color?.let { color.argb() },
-        opacity = opacity,
-        width = if (s.width is XPSize.Dp) XPSize.Dp(width) else s.width,
-        height = if (s.height is XPSize.Dp) XPSize.Dp(height) else s.height,
+    // Hanya State yang dibuat di sini; `.value` tidak dibaca saat komposisi.
+    val anim = XPAnim(
+        bg = animateColorAsState(Color(s.background ?: 0x00000000L), tween(ms, easing = easing), label = "xp-bg"),
+        border = animateColorAsState(Color(s.borderColor ?: 0xFF000000L), tween(ms, easing = easing), label = "xp-border"),
+        color = animateColorAsState(Color(s.color ?: 0xFF000000L), tween(ms, easing = easing), label = "xp-color"),
+        opacity = animateFloatAsState(s.opacity, tween(ms, easing = easing), label = "xp-opacity"),
+        width = animateFloatAsState((s.width as? XPSize.Dp)?.value ?: 0f, tween(ms, easing = easing), label = "xp-width"),
+        height = animateFloatAsState((s.height as? XPSize.Dp)?.value ?: 0f, tween(ms, easing = easing), label = "xp-height"),
+        scaleX = animateFloatAsState(s.scaleX, tween(ms, easing = easing), label = "xp-scale-x"),
+        scaleY = animateFloatAsState(s.scaleY, tween(ms, easing = easing), label = "xp-scale-y"),
+        rotate = animateFloatAsState(s.rotate, tween(ms, easing = easing), label = "xp-rotate"),
+        tx = animateFloatAsState((s.translateX as? XPSize.Dp)?.value ?: 0f, tween(ms, easing = easing), label = "xp-tx"),
+        ty = animateFloatAsState((s.translateY as? XPSize.Dp)?.value ?: 0f, tween(ms, easing = easing), label = "xp-ty"),
     )
+    return s.copy(live = anim)
+}
+
+/** Lebar/tinggi tetap yang sedang dianimasikan: hanya layout ulang, tanpa recomposition. */
+private fun Modifier.liveSize(width: State<Float>?, height: State<Float>?): Modifier = layout { measurable, c ->
+    val w = width?.let { c.constrainWidth(it.value.dp.roundToPx()) }
+    val h = height?.let { c.constrainHeight(it.value.dp.roundToPx()) }
+    val p = measurable.measure(
+        c.copy(
+            minWidth = w ?: c.minWidth,
+            maxWidth = w ?: c.maxWidth,
+            minHeight = h ?: c.minHeight,
+            maxHeight = h ?: c.maxHeight,
+        ),
+    )
+    layout(p.width, p.height) { p.place(0, 0) }
 }
 
 /** Prop `entering`: node yang muncul setelah mount bergerak dari nilai awal ke posisi normal. */
@@ -741,14 +787,19 @@ private fun Modifier.swipe(node: XPRNode): Modifier {
         }
 }
 
+/** Style dasar node (tanpa keadaan pressed/focus/hover), di-parse sekali per versi node. */
+private fun XPRNode.parsedStyle(): XPStyle =
+    renderCache as? XPStyle ?: XPStyle.parse(style()).also { renderCache = it }
+
 private fun Modifier.testTagOf(node: XPRNode): Modifier = node.string("testID")?.let { this.testTag(it) } ?: this
 
 /** scale/translate/rotate dan animate-spin/pulse/bounce/ping. */
 @Composable
 private fun Modifier.xpTransform(s: XPStyle): Modifier {
     val anim = s.animation
+    val live = s.anim
     val moved = s.scaleX != 1f || s.scaleY != 1f || s.rotate != 0f || s.translateX != null || s.translateY != null
-    if (!moved && anim == null) return this
+    if (!moved && anim == null && live == null) return this
     // Animasi berulang hanya untuk node yang memakainya. Nilainya dibaca di graphicsLayer (fase
     // gambar), jadi tidak memicu recomposition di setiap frame.
     val progress: State<Float>? = if (anim != null) {
@@ -771,11 +822,12 @@ private fun Modifier.xpTransform(s: XPStyle): Modifier {
             is XPSize.Percent -> v.fraction * full
             else -> 0f
         }
-        scaleX = s.scaleX
-        scaleY = s.scaleY
-        rotationZ = s.rotate
-        translationX = len(s.translateX, size.width)
-        translationY = len(s.translateY, size.height)
+        scaleX = live?.scaleX?.value ?: s.scaleX
+        scaleY = live?.scaleY?.value ?: s.scaleY
+        rotationZ = live?.rotate?.value ?: s.rotate
+        // Translate dp ikut transisi; persen tidak dianimasikan.
+        translationX = if (live != null && s.translateX !is XPSize.Percent) live.tx.value.dp.toPx() else len(s.translateX, size.width)
+        translationY = if (live != null && s.translateY !is XPSize.Percent) live.ty.value.dp.toPx() else len(s.translateY, size.height)
         when (anim) {
             "spin" -> rotationZ += 360f * t
             "pulse" -> alpha = 1f - 0.5f * (1f - abs(1f - 2f * t)) // 1 → 0.5 → 1
@@ -918,7 +970,7 @@ private fun XPNodeView(ctx: XPRenderCtx, node: XPRNode, slot: Slot) {
 @Composable
 private fun XPContainer(ctx: XPRenderCtx, node: XPRNode, style: XPStyle, modifier: Modifier, interaction: Modifier = Modifier) {
     val all = node.children
-    val absolute = all.filter { XPStyle.parse(it.style()).absolute }
+    val absolute = all.filter { it.parsedStyle().absolute }
     val flow = if (absolute.isEmpty()) all else all - absolute.toSet()
     if (absolute.isEmpty()) {
         XPFlow(ctx, style, if (style.reverse) flow.reversed() else flow, modifier.xpBox(style, interaction))
@@ -939,7 +991,7 @@ private fun XPFlow(ctx: XPRenderCtx, style: XPStyle, children: List<XPRNode>, mo
     }
     val divider = style.dividerWidth > 0f
     val dividerColor = Color(style.dividerColor ?: style.color ?: 0xFFE5E7EBL)
-    val autos = children.map { XPStyle.parse(it.style()).autoMargin }
+    val autos = children.map { it.parsedStyle().autoMargin }
     if (style.isRow) {
         Row(
             if (divider) modifier.height(IntrinsicSize.Min) else modifier,
@@ -974,7 +1026,7 @@ private fun XPGrid(ctx: XPRenderCtx, style: XPStyle, children: List<XPRNode>, mo
     val rows = ArrayList<MutableList<Pair<XPRNode, Int>>>()
     var used = cols
     for (c in children) {
-        val span = XPStyle.parse(c.style()).gridColumnSpan.let { if (it < 0) cols else it.coerceIn(1, cols) }
+        val span = c.parsedStyle().gridColumnSpan.let { if (it < 0) cols else it.coerceIn(1, cols) }
         if (used + span > cols) {
             rows.add(ArrayList())
             used = 0
@@ -1000,7 +1052,7 @@ private fun XPGrid(ctx: XPRenderCtx, style: XPStyle, children: List<XPRNode>, mo
 /** Anak position: absolute: top/right/bottom/left (dp atau % dari ukuran container). */
 @Composable
 private fun XPAbsolute(ctx: XPRenderCtx, node: XPRNode, modifier: Modifier) {
-    val s = XPStyle.parse(node.style())
+    val s = node.parsedStyle()
     Layout(content = { XPNodeView(ctx, node, Slot.Free) }, modifier = modifier) { measurables, constraints ->
         val w = constraints.maxWidth
         val h = constraints.maxHeight
@@ -1079,6 +1131,40 @@ private fun fontFamilyOf(name: String?): FontFamily? = when (name) {
 @Composable
 private fun XPText(ctx: XPRenderCtx, node: XPRNode, style: XPStyle, base: Modifier) {
     val lines = (node.props["numberOfLines"] as? Number)?.toInt() ?: style.lineClamp ?: if (style.noWrap) 1 else null
+    val anim = style.anim
+    if (anim != null && style.color != null) {
+        // Warna teks yang bertransisi dibaca saat menggambar (ColorProducer), tanpa recomposition.
+        BasicText(
+            text = style.transform(node.text()),
+            modifier = base.xpBox(style),
+            style = LocalTextStyle.current.merge(
+                TextStyle(
+                    fontSize = (style.fontSize ?: 16f).sp,
+                    fontWeight = style.fontWeight?.let { FontWeight(it.coerceIn(1, 1000)) },
+                    fontStyle = if (style.italic) FontStyle.Italic else null,
+                    fontFamily = fontFamilyOf(style.fontFamily),
+                    letterSpacing = style.letterSpacing?.sp ?: TextUnit.Unspecified,
+                    textDecoration = when (style.textDecoration) {
+                        "underline" -> TextDecoration.Underline
+                        "line-through" -> TextDecoration.LineThrough
+                        else -> null
+                    },
+                    lineHeight = style.lineHeight?.sp ?: TextUnit.Unspecified,
+                    textAlign = when (style.textAlign) {
+                        "center" -> TextAlign.Center
+                        "right" -> TextAlign.End
+                        "left" -> TextAlign.Start
+                        else -> TextAlign.Unspecified
+                    },
+                ),
+            ),
+            softWrap = !style.noWrap,
+            maxLines = lines ?: Int.MAX_VALUE,
+            overflow = if (style.ellipsis || (lines != null && !style.noWrap)) TextOverflow.Ellipsis else TextOverflow.Clip,
+            color = { anim.color.value },
+        )
+        return
+    }
     Text(
         text = style.transform(node.text()),
         modifier = base.xpBox(style),

@@ -97,6 +97,11 @@ data class XPStyle(
     // animasi perubahan style
     val transitionMs: Int = 0,
     val easing: String = "ease",
+    /**
+     * Nilai transisi yang sedang berjalan (diisi renderer Compose). Dibaca saat layout/menggambar,
+     * bukan saat komposisi, supaya animasi tidak membuat node di-recompose di setiap frame.
+     */
+    val live: Any? = null,
 ) {
     val hidden get() = display == "none"
     val isRow get() = direction == "row"

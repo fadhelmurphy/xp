@@ -17,6 +17,9 @@ interface XPRNode {
 
     /** Pemanggil handler event (onPress, onSwipe, ...), atau null kalau tidak ada. */
     fun handler(prop: String): ((List<Any?>) -> Unit)?
+
+    /** Tempat renderer menyimpan hasil olahan node ini (mis. style yang sudah di-parse). */
+    var renderCache: Any?
 }
 
 fun XPRNode.string(prop: String): String? = props[prop] as? String
@@ -57,6 +60,7 @@ class XPTreeRNode(private val tree: XPTree, private val node: XPNode, private va
     override val props: Map<String, Any?> get() = node.props
     override val createdAt: Int get() = node.createdAt
     override val children: List<XPRNode> get() = node.children.map { XPTreeRNode(tree, tree[it], dispatch) }
+    override var renderCache: Any? = null
     override fun handler(prop: String): ((List<Any?>) -> Unit)? = node.handler(prop)?.let { key -> { args -> dispatch(key, args) } }
 }
 
@@ -81,6 +85,9 @@ class XPTypedRNode private constructor(private val rt: XPTypedRuntime, private v
     override val props: Map<String, Any?> get() = node.props
     override val createdAt: Int get() = node.createdAt
     override val children: List<XPRNode> by lazy { node.children.map { of(rt, it) } }
+
+    // Satu pembungkus per versi node, jadi cache ini otomatis kedaluwarsa saat node berubah.
+    override var renderCache: Any? = null
     override fun handler(prop: String): ((List<Any?>) -> Unit)? =
         if (node.handler(prop) == null) null else { args -> node.handler(prop)?.let { rt.dispatch(it, args) } }
 }
