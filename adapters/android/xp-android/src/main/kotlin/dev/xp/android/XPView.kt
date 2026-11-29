@@ -305,11 +305,22 @@ private fun XPTypedView(
     error: @Composable (Throwable) -> Unit,
 ) {
     val rt = remember(component) { XPTypedRuntime(component) }
-    var revision by remember(rt) { mutableIntStateOf(0) }
-    var mountRevision by remember(rt) { mutableIntStateOf(-1) }
-    var failure by remember(rt) { mutableStateOf<Throwable?>(null) }
     val config = LocalConfiguration.current
     val dark = isSystemInDarkTheme()
+    // Mount langsung di komposisi pertama (kode Kotlin biasa, sinkron), jadi frame pertama sudah
+    // berisi komponen. Ukuran layar & mode gelap dulu, sama dengan urutan di bundle JS.
+    val mounted = remember(rt) {
+        runCatching {
+            rt.environment(config.screenWidthDp.toDouble(), config.screenHeightDp.toDouble(), dark)
+            rt.mount(props)
+            Log.i(TAG, "${component.name}: Kotlin bertipe (mode typed)")
+        }.onFailure { Log.e(TAG, "${component.name} gagal", it) }
+    }
+    // Props yang terakhir dikirim ke runtime (bukan state: tidak perlu memicu render).
+    val sentProps = remember(rt) { arrayOf<Map<String, Any?>?>(if (mounted.isSuccess) props else null) }
+    var revision by remember(rt) { mutableIntStateOf(rt.revision) }
+    val mountRevision = remember(rt) { if (mounted.isSuccess) rt.revision else -1 }
+    var failure by remember(rt) { mutableStateOf(mounted.exceptionOrNull()) }
 
     fun guard(block: () -> Unit) {
         try {
@@ -329,20 +340,15 @@ private fun XPTypedView(
             guard { rt.unmount() }
         }
     }
-    // Ukuran layar & mode gelap dulu, baru mount (sama dengan urutan di bundle JS).
+    // Layar diputar / ukuran jendela berubah / mode gelap berganti (tanpa perubahan: tidak render).
     LaunchedEffect(rt, config.screenWidthDp, config.screenHeightDp, dark) {
         guard { rt.environment(config.screenWidthDp.toDouble(), config.screenHeightDp.toDouble(), dark) }
     }
+    // Props dari app host berubah → update (state komponen tetap).
     LaunchedEffect(rt, props) {
-        guard {
-            if (mountRevision < 0) {
-                Log.i(TAG, "${component.name}: Kotlin bertipe (mode typed)")
-                rt.mount(props)
-                mountRevision = rt.revision
-            } else {
-                rt.update(props)
-            }
-        }
+        if (failure != null || sentProps[0] == props) return@LaunchedEffect
+        sentProps[0] = props
+        guard { rt.update(props) }
     }
     // setTimeout / setInterval komponen.
     LaunchedEffect(rt, revision) {
@@ -777,8 +783,8 @@ private fun Modifier.swipe(node: XPRNode): Modifier {
     val handler = node.handler("onSwipe")
     val axis = node.string("dragAxis")
     // Handler terbaru dipakai tanpa memulai ulang detektor gesture setiap render.
-    val onSwipe by rememberUpdatedState(handler)
     if (handler == null && axis == null) return this
+    val onSwipe by rememberUpdatedState(handler)
     val hasHandler = handler != null
     val offset = remember(node.id) { Animatable(Offset.Zero, Offset.VectorConverter) }
     val scope = rememberCoroutineScope()
@@ -892,23 +898,30 @@ private val CONTAINERS = setOf("View", "Pressable", "ScrollView")
 private fun XPNodeView(ctx: XPRenderCtx, node: XPRNode, slot: Slot) {
     XPStats.nodeCompositions++
     // Keadaan elemen untuk pressedStyle / focusStyle / hoverStyle (varian className active:, focus:, hover:).
-    val interaction = remember(node.id) { MutableInteractionSource() }
+    // Hanya elemen interaktif yang butuh; node lain tidak membuat objek dan state tambahan.
+    val stateful = node.type == "Pressable" || node.type == "TextInput" ||
+        node.hasStateStyle("pressed") || node.hasStateStyle("focus") || node.hasStateStyle("hover")
+    val interaction = if (stateful) remember(node.id) { MutableInteractionSource() } else null
     // Hanya node yang punya style keadaan itu yang memantau interaksi (tiap pantauan = satu coroutine).
-    val pressed = if (node.hasStateStyle("pressed")) interaction.collectIsPressedAsState().value else false
-    val focused = if (node.hasStateStyle("focus")) interaction.collectIsFocusedAsState().value else false
-    val hovered = if (node.hasStateStyle("hover")) interaction.collectIsHoveredAsState().value else false
+    val pressed = if (interaction != null && node.hasStateStyle("pressed")) interaction.collectIsPressedAsState().value else false
+    val focused = if (interaction != null && node.hasStateStyle("focus")) interaction.collectIsFocusedAsState().value else false
+    val hovered = if (interaction != null && node.hasStateStyle("hover")) interaction.collectIsHoveredAsState().value else false
     val config = LocalConfiguration.current
     val parsed = remember(node.props["style"], node.props["pressedStyle"], node.props["focusStyle"], node.props["hoverStyle"], pressed, focused, hovered, config.screenWidthDp, config.screenHeightDp) {
         XPStyle.parse(node.styleFor(pressed = pressed, focused = focused, hovered = hovered))
             .resolveScreen(config.screenWidthDp.toFloat(), config.screenHeightDp.toFloat())
     }
     if (parsed.hidden) return // display: none (className hidden)
-    val style = animated(parsed)
-    val hover = if (node.hasStateStyle("hover")) Modifier.hoverable(interaction) else Modifier
+    var style = animated(parsed)
+    val hover = if (interaction != null && node.hasStateStyle("hover")) Modifier.hoverable(interaction) else Modifier
     // Kolom yang lebarnya mengikuti isi: anak yang di-stretch (fillMaxWidth) selebar anak terlebar,
     // seperti flexbox web. Tanpa ini fillMaxWidth memakai seluruh lebar yang tersedia di parent.
+    // Pengukuran intrinsic hanya kalau ada >= 2 anak yang di-stretch; dengan satu anak cukup anak itu
+    // tidak di-stretch (hasilnya sama, tanpa pengukuran tambahan).
     val contentWidth = !style.isRow && node.type in CONTAINERS && !(node.type == "ScrollView" && (node.bool("lazy") || node.bool("horizontal"))) && slot.sizesToContent(style)
-    val base = slot.modifier(style).then(if (contentWidth) Modifier.width(IntrinsicSize.Max) else Modifier)
+    val intrinsic = contentWidth && style.alignItems == "stretch" && node.children.size >= 2
+    if (contentWidth && !intrinsic && style.alignItems == "stretch") style = style.copy(alignItems = "flex-start")
+    val base = slot.modifier(style).then(if (intrinsic) Modifier.width(IntrinsicSize.Max) else Modifier)
         .testTagOf(node).entering(node, ctx).xpTransform(style).then(hover)
 
     when (node.type) {
@@ -986,7 +999,7 @@ private fun XPNodeView(ctx: XPRenderCtx, node: XPRNode, slot: Slot) {
             },
             modifier = base.xpBox(style),
         )
-        "TextInput" -> XPTextInput(ctx, node, style, base, interaction)
+        "TextInput" -> XPTextInput(ctx, node, style, base, interaction ?: remember { MutableInteractionSource() })
         "Modal" -> XPModal(ctx, node)
         "NativeView" -> {
             val factory = ctx.nativeViews[node.string("name")]
