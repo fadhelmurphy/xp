@@ -86,6 +86,7 @@ class MainActivity : ComponentActivity() {
             MaterialTheme {
                 var reload by remember { mutableIntStateOf(0) }
                 var bench by remember { mutableStateOf(false) }
+                var gallery by remember { mutableStateOf(false) }
                 var crash by remember { mutableStateOf(CrashLog.read(filesDir)) }
                 Column(
                     Modifier
@@ -111,7 +112,18 @@ class MainActivity : ComponentActivity() {
                         color = Color.Gray,
                     )
 
-                    OutlinedButton(onClick = { bench = !bench }) { Text(if (bench) "Kembali ke contoh" else "Benchmark") }
+                    androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { bench = !bench; gallery = false }) { Text(if (bench) "Kembali ke contoh" else "Benchmark") }
+                        OutlinedButton(onClick = { gallery = !gallery; bench = false }) { Text(if (gallery) "Tutup galeri" else "Galeri UI") }
+                    }
+                    if (gallery) {
+                        // Untuk membandingkan tampilan: ui-gallery lewat xp, lalu versi Compose tulis tangan.
+                        Text("xp (ui-gallery)", fontSize = 13.sp, color = Color.Gray)
+                        XPView(base = BuildConfig.XP_URL, name = "ui-gallery")
+                        Text("Compose tulis tangan", fontSize = 13.sp, color = Color.Gray)
+                        GalleryCompose()
+                        return@Column
+                    }
                     if (bench) {
                         BenchScreen(BuildConfig.XP_URL)
                         return@Column
