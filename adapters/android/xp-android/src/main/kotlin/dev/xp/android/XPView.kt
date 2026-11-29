@@ -495,6 +495,25 @@ private sealed interface Slot {
     data object Free : Slot
 }
 
+/**
+ * Lebar node ditentukan isinya (bukan oleh parent): anak baris tanpa flex, anak kolom yang tidak
+ * di-stretch, atau elemen absolute/sel grid tanpa lebar.
+ */
+private fun Slot.sizesToContent(s: XPStyle): Boolean {
+    if (s.width != null) return false
+    return when (this) {
+        is Slot.InRow -> s.flex <= 0f
+        is Slot.InColumn -> {
+            val auto = s.autoMargin
+            val fills = if ("start" in auto || "end" in auto) false
+            else if (s.alignSelf != null) s.alignSelf == "stretch"
+            else stretch
+            !fills && s.flex <= 0f
+        }
+        Slot.Free -> true
+    }
+}
+
 private fun Slot.modifier(s: XPStyle): Modifier {
     var m: Modifier = if (s.zIndex != 0f) Modifier.zIndex(s.zIndex) else Modifier
     m = m.then(
@@ -867,6 +886,8 @@ private fun Modifier.xpTransform(s: XPStyle): Modifier {
 
 // --- pemetaan primitive → Compose ---
 
+private val CONTAINERS = setOf("View", "Pressable", "ScrollView")
+
 @Composable
 private fun XPNodeView(ctx: XPRenderCtx, node: XPRNode, slot: Slot) {
     XPStats.nodeCompositions++
@@ -884,7 +905,11 @@ private fun XPNodeView(ctx: XPRenderCtx, node: XPRNode, slot: Slot) {
     if (parsed.hidden) return // display: none (className hidden)
     val style = animated(parsed)
     val hover = if (node.hasStateStyle("hover")) Modifier.hoverable(interaction) else Modifier
-    val base = slot.modifier(style).testTagOf(node).entering(node, ctx).xpTransform(style).then(hover)
+    // Kolom yang lebarnya mengikuti isi: anak yang di-stretch (fillMaxWidth) selebar anak terlebar,
+    // seperti flexbox web. Tanpa ini fillMaxWidth memakai seluruh lebar yang tersedia di parent.
+    val contentWidth = !style.isRow && node.type in CONTAINERS && !(node.type == "ScrollView" && (node.bool("lazy") || node.bool("horizontal"))) && slot.sizesToContent(style)
+    val base = slot.modifier(style).then(if (contentWidth) Modifier.width(IntrinsicSize.Max) else Modifier)
+        .testTagOf(node).entering(node, ctx).xpTransform(style).then(hover)
 
     when (node.type) {
         "View" -> XPContainer(ctx, node, style, base.swipe(node))
