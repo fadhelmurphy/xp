@@ -33,6 +33,8 @@ data class XPStyle(
     val display: String = "flex",
     val direction: String = "column",
     val reverse: Boolean = false,
+    /** flex-wrap: wrap — anak yang tidak muat pindah ke baris berikutnya. */
+    val wrap: Boolean = false,
     val justify: String = "flex-start",
     val alignItems: String = "stretch",
     val alignSelf: String? = null,
@@ -153,6 +155,7 @@ data class XPStyle(
                 display = str("display") ?: "flex",
                 direction = direction.removeSuffix("-reverse"),
                 reverse = direction.endsWith("-reverse"),
+                wrap = str("flexWrap") == "wrap",
                 justify = str("justifyContent") ?: "flex-start",
                 alignItems = str("alignItems") ?: "stretch",
                 alignSelf = str("alignSelf")?.takeIf { it != "auto" },

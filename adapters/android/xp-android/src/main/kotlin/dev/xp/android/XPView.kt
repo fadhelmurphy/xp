@@ -6,6 +6,8 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.ui.draw.drawWithContent
@@ -1000,6 +1002,7 @@ private fun XPContainer(ctx: XPRenderCtx, node: XPRNode, style: XPStyle, modifie
 }
 
 /** Isi container: kolom, baris, atau grid; garis pemisah (divide-*) dan margin auto di antaranya. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun XPFlow(ctx: XPRenderCtx, style: XPStyle, children: List<XPRNode>, modifier: Modifier) {
     if (style.display == "grid") {
@@ -1009,6 +1012,18 @@ private fun XPFlow(ctx: XPRenderCtx, style: XPStyle, children: List<XPRNode>, mo
     val divider = style.dividerWidth > 0f
     val dividerColor = Color(style.dividerColor ?: style.color ?: 0xFFE5E7EBL)
     val autos = children.map { it.parsedStyle().autoMargin }
+    if (style.isRow && style.wrap) {
+        // flex-wrap: wrap → baris baru saat anak tidak muat (seperti flexbox web).
+        FlowRow(
+            modifier,
+            horizontalArrangement = rowArrangement(style),
+            verticalArrangement = Arrangement.spacedBy((style.rowGap ?: style.gap).dp),
+        ) {
+            val slot = Slot.InRow(this)
+            for (c in children) key(c.id) { XPNodeView(ctx, c, slot) }
+        }
+        return
+    }
     if (style.isRow) {
         Row(
             if (divider) modifier.height(IntrinsicSize.Min) else modifier,
