@@ -789,9 +789,11 @@ async function componentGraph(file, runtimeDir) {
       },
     ],
   });
+  // UI kit tetap dibaca walaupun xp dipasang di node_modules.
+  const kit = path.join(runtimeDir, "ui") + path.sep;
   const files = Object.keys(result.metafile.inputs)
-    .filter((f) => SOURCE.test(f) && !f.includes("node_modules"))
-    .map((f) => path.resolve(f));
+    .map((f) => path.resolve(f))
+    .filter((f) => SOURCE.test(f) && (!f.includes("node_modules") || f.startsWith(kit)));
   return { files, cssFiles };
 }
 

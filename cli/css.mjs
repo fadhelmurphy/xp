@@ -11,6 +11,7 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 export const ASSETS = Object.fromEntries(
   [".png", ".jpg", ".jpeg", ".gif", ".webp", ".avif", ".svg", ".ico", ".woff", ".woff2", ".ttf", ".otf", ".eot"].map((e) => [e, "dataurl"]),
@@ -22,12 +23,14 @@ export const TAILWIND = /@import\s+["']tailwindcss(?:\/[^"']*)?["']|@tailwind\s+
 export const TAILWIND_USE = /@import\s+["']tailwindcss(?:\/[^"']*)?["']|@tailwind\s+\w+|@reference\s|@apply\s|@theme\b|@utility\s|@variant\s|@custom-variant\s/;
 
 const SOURCE = /\.(m?[jt]sx?|vue|svelte|html|mdx?)$/;
+/** UI kit @xp/runtime/ui: class-nya tetap dipindai walaupun xp dipasang di node_modules. */
+const KIT_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "runtime", "ui") + path.sep;
 
 /** Kandidat class Tailwind dari file sumber: setiap token, seperti cara Tailwind memindai proyek. */
 export async function candidatesFrom(files) {
   const out = new Set();
   for (const f of files) {
-    if (!SOURCE.test(f) || f.includes("node_modules")) continue;
+    if (!SOURCE.test(f) || (f.includes("node_modules") && !path.resolve(f).startsWith(KIT_DIR))) continue;
     const text = await readFile(f, "utf8").catch(() => "");
     for (const t of text.match(/[^\s"'`<>{};,]+/g) ?? []) out.add(t);
   }
