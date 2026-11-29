@@ -9,6 +9,10 @@ import android.view.Window
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -89,18 +93,69 @@ private fun RecordFrames(running: Boolean, stats: FrameStats) {
     }
 }
 
+private const val GALLERIES = 3
+
+/**
+ * Skenario "Galeri": examples/ui-gallery.tsx ($GALLERIES kali) di dalam area yang di-scroll naik-turun
+ * terus-menerus. Dicatat juga waktu sampai galeri pertama kali tampil (mount).
+ */
+@Composable
+private fun GalleryRun(xp: Boolean, base: String, onShown: (Double) -> Unit) {
+    val start = remember { System.nanoTime() }
+    var shown by remember { mutableStateOf(false) }
+    val scroll = rememberScrollState()
+    LaunchedEffect(Unit) {
+        delay(1000)
+        while (true) {
+            scroll.animateScrollTo(scroll.maxValue, tween(2000, easing = LinearEasing))
+            scroll.animateScrollTo(0, tween(2000, easing = LinearEasing))
+        }
+    }
+    Box(
+        Modifier.fillMaxWidth().height(520.dp).border(1.dp, Color(0xFFD0D7DE)).verticalScroll(scroll),
+    ) {
+        Column(
+            Modifier.onGloballyPositioned {
+                // Tinggi isi > 0: komponen sudah ter-mount dan ditata (xp me-mount secara asinkron).
+                if (!shown && it.size.height > 0) {
+                    shown = true
+                    onShown((System.nanoTime() - start) / 1e6)
+                }
+            },
+        ) {
+            repeat(GALLERIES) {
+                if (xp) XPView(base = base, name = "ui-gallery") else GalleryCompose()
+            }
+        }
+    }
+}
+
 @Composable
 fun BenchScreen(base: String) {
     // Antrean mode yang dijalankan berurutan; "Bergantian" mengisi xp/Compose 3x supaya
     // urutan (JIT, suhu CPU, emulator yang sedang sibuk) tidak menguntungkan salah satu.
+    var scenario by remember { mutableStateOf("Slider") }
     var queue by remember { mutableStateOf(listOf<String>()) }
     var result by remember { mutableStateOf(listOf<Pair<String, String>>()) }
     var run by remember { mutableIntStateOf(0) }
     val stats = remember(run) { FrameStats() }
+    var mountMs by remember(run) { mutableStateOf<Double?>(null) }
     val current = queue.firstOrNull()
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("$SLIDERS slider, ganti slide setiap $AUTOPLAY ms, diukur ${DURATION / 1000} detik per run.", fontSize = 12.sp, color = Color.Gray)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (s in listOf("Slider", "Galeri")) {
+                OutlinedButton(enabled = current == null, onClick = { scenario = s; result = emptyList() }) {
+                    Text(if (s == scenario) "• $s" else s)
+                }
+            }
+        }
+        Text(
+            if (scenario == "Slider") "$SLIDERS slider, ganti slide setiap $AUTOPLAY ms, diukur ${DURATION / 1000} detik per run."
+            else "ui-gallery $GALLERIES kali, di-scroll naik-turun terus, diukur ${DURATION / 1000} detik per run.",
+            fontSize = 12.sp,
+            color = Color.Gray,
+        )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (m in listOf("xp", "Compose")) {
                 OutlinedButton(enabled = current == null, onClick = { result = emptyList(); queue = listOf(m); run++ }) { Text(m) }
@@ -122,16 +177,21 @@ fun BenchScreen(base: String) {
                 XPStats.reset()
                 delay(DURATION)
                 val s = DURATION / 1000.0
+                val mount = mountMs?.let { " · tampil %.0f ms".format(it) } ?: ""
                 val work = if (current == "xp") " · render komponen %.0f/dtk · node di-recompose %.0f/dtk".format(XPStats.componentRenders / s, XPStats.nodeCompositions / s) else ""
-                result = result + (current to stats.summary() + work)
+                result = result + (current to stats.summary() + mount + work)
                 delay(500) // jeda antar run
                 queue = queue.drop(1)
                 if (queue.isNotEmpty()) run++
             }
             key(run) {
-                repeat(SLIDERS) {
-                    if (current == "xp") XPView(base = base, name = "promo-slider", props = mapOf("autoplay" to AUTOPLAY))
-                    else PromoSliderCompose(autoplay = AUTOPLAY)
+                if (scenario == "Galeri") {
+                    GalleryRun(xp = current == "xp", base = base) { mountMs = it }
+                } else {
+                    repeat(SLIDERS) {
+                        if (current == "xp") XPView(base = base, name = "promo-slider", props = mapOf("autoplay" to AUTOPLAY))
+                        else PromoSliderCompose(autoplay = AUTOPLAY)
+                    }
                 }
             }
         }

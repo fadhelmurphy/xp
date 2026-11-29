@@ -1054,8 +1054,9 @@ private fun XPGrid(ctx: XPRenderCtx, style: XPStyle, children: List<XPRNode>, mo
 private fun XPAbsolute(ctx: XPRenderCtx, node: XPRNode, modifier: Modifier) {
     val s = node.parsedStyle()
     Layout(content = { XPNodeView(ctx, node, Slot.Free) }, modifier = modifier) { measurables, constraints ->
-        val w = constraints.maxWidth
-        val h = constraints.maxHeight
+        // Di dalam scroll tingginya tak terbatas; pakai batas minimum supaya layout() tidak gagal.
+        val w = if (constraints.hasBoundedWidth) constraints.maxWidth else constraints.minWidth
+        val h = if (constraints.hasBoundedHeight) constraints.maxHeight else constraints.minHeight
         fun px(v: XPSize?, full: Int): Int? = when (v) {
             is XPSize.Dp -> v.value.dp.roundToPx()
             is XPSize.Percent -> (v.fraction * full).roundToInt()
