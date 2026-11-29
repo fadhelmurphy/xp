@@ -787,6 +787,23 @@ private fun Modifier.swipe(node: XPRNode): Modifier {
         }
 }
 
+/**
+ * ScrollView di dalam area scroll lain mendapat ukuran tak terbatas di arah scroll-nya, dan Compose
+ * menolak itu (crash). Di web ScrollView tanpa tinggi tumbuh setinggi isinya; di sini batasnya
+ * dibuat sangat besar supaya hasilnya sama.
+ */
+private const val UNBOUNDED_SCROLL_PX = 100_000
+
+private fun Modifier.boundedScroll(horizontal: Boolean): Modifier = layout { measurable, c ->
+    val bounded = when {
+        horizontal && !c.hasBoundedWidth -> c.copy(maxWidth = UNBOUNDED_SCROLL_PX)
+        !horizontal && !c.hasBoundedHeight -> c.copy(maxHeight = UNBOUNDED_SCROLL_PX)
+        else -> c
+    }
+    val p = measurable.measure(bounded)
+    layout(p.width, p.height) { p.place(0, 0) }
+}
+
 /** Style dasar node (tanpa keadaan pressed/focus/hover), di-parse sekali per versi node. */
 private fun XPRNode.parsedStyle(): XPStyle =
     renderCache as? XPStyle ?: XPStyle.parse(style()).also { renderCache = it }
@@ -885,11 +902,11 @@ private fun XPNodeView(ctx: XPRenderCtx, node: XPRNode, slot: Slot) {
         "ScrollView" -> {
             val horizontal = node.bool("horizontal")
             if (node.bool("lazy")) {
-                XPLazyList(ctx, node, style, base.xpBox(style), horizontal)
+                XPLazyList(ctx, node, style, base.xpBox(style).boundedScroll(horizontal), horizontal)
                 return
             }
             val scroll = rememberScrollState()
-            val scrollMod = if (horizontal) Modifier.horizontalScroll(scroll) else Modifier.verticalScroll(scroll)
+            val scrollMod = Modifier.boundedScroll(horizontal).then(if (horizontal) Modifier.horizontalScroll(scroll) else Modifier.verticalScroll(scroll))
             XPContainer(ctx, node, if (horizontal) style.copy(direction = "row") else style, base, scrollMod)
         }
         "Text", "#text" -> XPText(ctx, node, style, base)
