@@ -1,0 +1,7 @@
+# Baseline profile xp: kode renderer, runtime typed, dan komponen hasil kompilasi (dev.xp.generated)
+# dikompilasi AOT saat app dipasang, sama seperti library Compose. Tanpa ini run pertama berjalan
+# di interpreter/JIT dan lebih lambat sampai "panas".
+HSPLdev/xp/android/**->**(**)**
+Ldev/xp/android/**;
+HSPLdev/xp/generated/**->**(**)**
+Ldev/xp/generated/**;
